@@ -1,0 +1,413 @@
+import numpy as np
+import fastscapelib as fs
+
+import os
+import inspect
+import matplotlib.pyplot as plt
+from datetime import datetime
+
+import warnings
+warnings.filterwarnings('ignore') 
+
+def getSubglacialMeltwater(nx, ny, Lx, Ly, bmr, moulin_melt, ice_thickness, phi, FlowRouter):
+    
+    """
+    Calculates the Subglacial Meltwater Discharge using a basal melt rate (uniform or gridded) and surface melt routed through moulins
+
+    Args:
+        nx: number of grid points in x [m]
+        ny: number of grid points in y [m]
+        Lx: grid length x [m]
+        Ly: grid length y [m]
+        bmr: basal melt rate grid or scalar [m/s]
+        moulin_melt: moulin melt rate grid [m/s]
+        ice_thickness: ice thickness grid [m]
+        FlowRouter: *single* for D8 or *multi* for Dinf
+
+    Returns:
+        subglacial_water_flux: water entering cells [m/s]
+        subglacial_discharge: subglacial water discharge [m^3/s]
+    """
+   
+    subglacial_water_flux = moulin_melt+bmr #should be L/T (m/s)
+    
+    grid = fs.RasterGrid.from_length([ny, nx], [Ly, Lx], fs.NodeStatus.FIXED_VALUE)
+
+    if FlowRouter == 'single':
+        flow_graph = fs.FlowGraph(grid, [fs.SingleFlowRouter(), fs.MSTSinkResolver(), fs.SingleFlowRouter()])
+    elif FlowRouter == 'multi':
+        flow_graph = fs.FlowGraph(grid, [fs.SingleFlowRouter(), fs.MSTSinkResolver(), fs.MultiFlowRouter()])
+    else:
+        print('Error: FlowRouter has options *single* or *multi*')
+    
+    rho_water = 1000
+    g = 9.81
+    hydraulic_head = phi/(rho_water*g)
+
+    hydraulic_head_updated = flow_graph.update_routes(hydraulic_head)    
+    subglacial_discharge = flow_graph.accumulate(subglacial_water_flux)
+    subglacial_discharge[ice_thickness==0] = 0.0
+    subglacial_discharge[np.isnan(subglacial_discharge)] = 0.0
+    
+    return subglacial_water_flux, subglacial_discharge
+
+def getHydraulicHead(ice_thickness, topography, k):
+    
+    rho_ice = 920
+    rho_water = 1000
+    g = 9.81
+
+    phi = rho_water*g*(topography) + k*rho_ice*g*ice_thickness
+    phi[ice_thickness==0] = 0.0
+    hhead = phi/(rho_water*g)
+
+    return phi, hhead    
+
+
+def make_plot(X_plot, Y_plot, plotname: str):
+    
+    # Determine label names from the variable names passed into the function
+    frame = inspect.currentframe().f_back
+    name_map = {id(v): k for k, v in frame.f_locals.items()}
+    x_label = name_map.get(id(X_plot), "X")
+    y_label = name_map.get(id(Y_plot), "Y")
+
+    # Flatten data if they are 2D grids
+    y = Y_plot.ravel()
+    if isinstance(X_plot, (float, int)):
+        x = X_plot*np.ones_like(y)
+    else:
+        x = X_plot.ravel()
+
+    # Make the folder if missing
+    outdir = "diagnostics_figs"
+    os.makedirs(outdir, exist_ok=True)
+
+    # Timestamp
+    timestamp = datetime.now().strftime("%H%M%S")
+    #filename = f"{plotname}_{timestamp}.png"
+    filename = f"{plotname}.png"
+    filepath = os.path.join(outdir, filename)
+
+    # Plot
+    plt.figure(figsize=(10, 10))
+    plt.loglog(x, y, 'o', markersize=3)   # ← key change
+    plt.xlabel(x_label)
+    plt.ylabel(y_label)
+    plt.title(plotname)
+    plt.tight_layout()
+    plt.savefig(filepath, dpi=150)
+    plt.close()
+
+    return filepath
+
+
+
+def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag):
+    
+    """
+    Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
+
+    Args:
+        runtime: total model time [s]
+        timestep: length of timestep [s]
+        K1: erosion constant [m/s]
+        K2: deposition constant [m/s]
+        D15: 15th-percentile grain size distribution grid or scalar
+        rho_s: sediment density [kg/m^3]
+        f_cc: channel roughness parameter
+        phi: hydraulic potential [Pa]
+        nx: number of points in x axis
+        ny: number of points in y axis
+        dx: grid spacing in x [m]
+        dy: ngrid spacing in y [m]
+        Lx: x length [m]
+        Ly: y length [m]
+        subglacial_water_flux: water entering cells [m/yr]
+        subglacial_discharge: subglacial water discharge [m^3/s]
+        topo: topography grid [m]
+        ice_thickness: ice thickness grid [m]
+        diagnosticsFlag: plot diagnostics figures
+
+    Returns:
+        output: dictionary with output arrays
+    """ 
+    grid_x = np.linspace(0, Lx, nx)
+    grid_y = np.linspace(0, Ly, ny)
+    grid_x, grid_y = np.meshgrid(grid_x,grid_y)    
+
+    ########## defining constants ##########
+    mu_water = 1.79*1e-6 #kinematic viscosity of water m2 s-1
+    c_bar = 1500/(2650*1000) # mass fraction
+    m = 0.05
+    rho_water = 1000
+    g = 9.81
+    k = 0.925
+    rho_ice = 920
+    half_width_limit = 300/2 # limit to the possible width of a tunnel valley
+    min_slope = 1e-4
+ 
+    erosion_rate = np.zeros_like(topo)
+    deposition_rate = np.zeros_like(topo)
+
+    num = 0
+    print('Starting time loop...')
+    while num <= runtime:            
+        
+        hh = phi / (1000 * 9.81)
+        
+        grid = fs.RasterGrid.from_length([ny, nx], [Ly, Lx], fs.NodeStatus.FIXED_VALUE)
+
+        if FlowRouter == 'single':
+            flow_graph = fs.FlowGraph(grid, [fs.SingleFlowRouter(), fs.MSTSinkResolver(), fs.SingleFlowRouter()])
+        elif FlowRouter == 'multi':
+            flow_graph = fs.FlowGraph(grid, [fs.SingleFlowRouter(), fs.MSTSinkResolver(), fs.MultiFlowRouter()])
+        else:
+            print('Error: FlowRouter has options *single* or *multi*')
+
+        hh_updated = flow_graph.update_routes(hh)
+        subglacial_discharge = flow_graph.accumulate(subglacial_water_flux)
+        hh_dy, hh_dx = np.gradient(hh_updated, dy, dx)
+
+        graph = flow_graph.impl()
+        rec =  graph.receivers.copy()    # shape: (n_nodes, k)
+        w   = graph.receivers_weight.copy()        # shape: (n_nodes, k)
+
+        # Flatten node indices
+        idx = np.arange(ny * nx)
+        row = idx // nx
+        col = idx % nx
+
+        # Coordinates of each receiver
+        rec_row = rec // nx
+        rec_col = rec % nx
+
+        # Δx, Δy for each receiver
+        vx = (rec_col - col[:,None]) * grid.spacing[1]
+        vy = (rec_row - row[:,None]) * grid.spacing[0]
+
+        # Weighted sum → single effective vector
+        Vx = np.sum(w * vx, axis=1)
+        Vy = np.sum(w * vy, axis=1)
+
+        # Normalize
+        L = np.sqrt(Vx**2 + Vy**2)
+        ux = Vx / L
+        uy = Vy / L
+
+        unit_dir_vec_x = ux.reshape((ny, nx))
+        unit_dir_vec_y = uy.reshape((ny, nx))
+        slope_along_line = np.abs(hh_dx*unit_dir_vec_x+hh_dy*unit_dir_vec_y)
+        slope_along_line[slope_along_line<min_slope]=min_slope
+
+
+        ########## calculating depth hp, velocity up and tunnel width ##########
+        R = rho_s/rho_ice-1
+        v_s = R*g*D15**2/(18*mu_water+np.sqrt(0.75*R*g*D15**3))
+        Re = v_s/np.sqrt(R*g*D15)
+        hp = 85.1*D15*np.sqrt(Re/slope_along_line)
+        up = np.sqrt(8*g*hp*slope_along_line/f_cc)
+        width = subglacial_discharge/(up*hp)
+        half_width = width/2
+        half_width[half_width>=half_width_limit] = half_width_limit
+        x_tunnelside1 = -unit_dir_vec_y*half_width+grid_x
+        y_tunnelside1 = unit_dir_vec_x*half_width+grid_y
+        x_tunnelside2 = unit_dir_vec_y*half_width+grid_x
+        y_tunnelside2 = -unit_dir_vec_x*half_width+grid_y
+
+        ########## calculating the net erosion at each tunnel valley cell ##########    
+        ss = 1/8*f_cc*rho_water*up**2
+        ss_c = m*D15*g*(rho_s-rho_water) #+yield_strength
+        theta = ss/((rho_s-rho_water)*g*D15)
+        theta_c = ss_c/((rho_s-rho_water)*g*D15)
+        theta_max = 1000 # 1-10
+        L_conc = 1000
+        porosity = 0.3
+
+        erosion_rate = K1 * v_s * np.minimum(np.maximum((theta-theta_c),0),theta_max)**(3/2)
+        deposition_rate = K2 * v_s * c_bar * (g*(rho_s-rho_water)*D15/ss)
+        erosion_rate[np.isnan(erosion_rate)] = 0
+        erosion_rate[np.isinf(erosion_rate)] = 0
+        deposition_rate[np.isnan(deposition_rate)] = 0
+        deposition_rate[np.isinf(deposition_rate)] = 0
+
+
+        # 2) Number of samples across each transect (inclusive endpoints)
+        num_points = int(np.ceil((2 * half_width_limit) / dx)) + 1
+        num_points = max(num_points, 2)+100
+
+        # 3) Initialize output and mask
+        discharge_across_section_values = subglacial_discharge.copy()
+        wide_mask = (2 * half_width) > dx
+        narrow_mask = (2 * half_width) <= dx
+        x0 = grid_x[0, 0]
+        y0 = grid_y[0, 0]
+
+        final_erosion = np.zeros_like(topo)
+
+        #net_erosion = np.minimum(erosion_rate - deposition_rate,subglacial_discharge * c_bar / (0.1 * half_width * 2 * L_conc * (1 - porosity)))
+        net_erosion = erosion_rate - deposition_rate
+
+        if np.any(wide_mask):
+            # Flatten for vectorization
+            x1 = x_tunnelside1.ravel()
+            y1 = y_tunnelside1.ravel()
+            x2 = x_tunnelside2.ravel()
+            y2 = y_tunnelside2.ravel()
+            subq_flat = subglacial_discharge.ravel()
+            wide_idx = np.flatnonzero(wide_mask.ravel())
+            Nw = wide_idx.size
+
+            # Select only wide canals
+            x1w = x1[wide_idx]; y1w = y1[wide_idx]
+            x2w = x2[wide_idx]; y2w = y2[wide_idx]
+
+            # Parameter along each transect
+            t = np.linspace(0.0, 1.0, num_points)[None, :]  # (1, P)
+            line_x = x1w[:, None] + (x2w - x1w)[:, None] * t  # (Nw, P)
+            line_y = y1w[:, None] + (y2w - y1w)[:, None] * t  # (Nw, P)
+
+            
+            # Vectorized nearest-center mapping
+            jf = (line_x - x0) / dx     # (Nw, P)
+            if dy > 0:
+                ifc = (line_y - y0) / dy
+            else:
+                ifc = (y0 - line_y) / (-dy)
+
+            j = np.floor(jf + 0.5).astype(int)
+            i = np.floor(ifc + 0.5).astype(int)
+            j = np.clip(j, 0, nx - 1)
+            i = np.clip(i, 0, ny - 1)
+
+            # Gather values for all sample points
+            vals = subglacial_discharge[i, j]  # (Nw, P)
+
+            # Spacing along each transect (correct off-by-one)
+            dx_line = x2w - x1w
+            dy_line = y2w - y1w
+            line_lengths = np.hypot(dx_line, dy_line)
+            cosθ = np.abs(dx_line / line_lengths)
+            sinθ = np.abs(dy_line / line_lengths)
+            direction_factor = np.maximum(cosθ, sinθ)
+
+            spacing = line_lengths / (num_points - 1)      # (Nw,)
+
+            # ---- use full per-sample weights (Nw, P), not (Nw, 1) ----
+            P = num_points
+            weights_full = np.broadcast_to((spacing / dx * direction_factor)[:, None], (Nw, P))  # (Nw, P)
+
+            # Sum contributions per transect (your rectangle rule)
+            discharge_wide = np.sum(vals * weights_full, axis=1)  # (Nw,)
+
+            # Scatter back
+            out_flat = discharge_across_section_values.ravel()
+            out_flat[wide_idx] = discharge_wide
+            discharge_across_section_values = out_flat.reshape(ny, nx)
+
+            # Your erosion formula
+            #net_erosion = np.minimum(erosion_rate - deposition_rate,discharge_across_section_values * c_bar / (0.1 * half_width * 2 * L_conc * (1 - porosity)))
+            net_erosion = erosion_rate - deposition_rate
+            
+            net_erosion_wide = net_erosion.ravel()[wide_idx]  # (Nw,)
+
+            # === WIDE CELLS: distribute each transect’s erosion to intersected cells, then take MAX across transects ===
+
+            # Sum of weights per transect (over P samples)
+            weight_sum = np.sum(weights_full, axis=1)  # (Nw,) = P * spacing/dx
+
+            # Build flattened arrays for aggregation
+            tran_ids = np.repeat(np.arange(Nw, dtype=np.int64), P)              # (Nw*P,)
+            flat_idx_samples = (i * nx + j).ravel().astype(np.int64)            # (Nw*P,)
+
+            # Contribution per sample point, normalized so per-transect sum == net_erosion_wide[n]
+            contrib_p = net_erosion_wide[tran_ids] * (weights_full.ravel() / weight_sum[tran_ids])  # (Nw*P,)
+
+            # --- Aggregate per (cell, transect): sum all samples from same transect hitting the same cell ---
+            order = np.lexsort((tran_ids, flat_idx_samples))
+            f_sorted = flat_idx_samples[order]
+            t_sorted = tran_ids[order]
+            c_sorted = contrib_p[order]
+
+            start = np.empty_like(f_sorted, dtype=bool)
+            start[0] = True
+            start[1:] = (f_sorted[1:] != f_sorted[:-1]) | (t_sorted[1:] != t_sorted[:-1])
+
+            idx_starts = np.flatnonzero(start)
+            # idx_ends is not used; you can drop it if you like:
+            # idx_ends = np.r_[idx_starts[1:], f_sorted.size]
+
+            pair_sum  = np.add.reduceat(c_sorted, idx_starts)  # (Ngroups,)
+            pair_flat = f_sorted[idx_starts]                   # (Ngroups,)
+
+            neighbor_erosion_max_flat = np.zeros(ny * nx, dtype=pair_sum.dtype)
+            np.maximum.at(neighbor_erosion_max_flat, pair_flat, pair_sum)
+            neighbor_erosion_max = neighbor_erosion_max_flat.reshape(ny, nx)
+
+            
+        else:
+            neighbor_erosion_max = np.zeros_like(net_erosion)
+
+        # === NARROW CELLS: scale erosion to conserve volume when applied as cell-average ===
+
+        if np.any(narrow_mask):
+            W = 2.0 * half_width  # (ny, nx)
+
+            # Footprint fraction in cell
+            footprint = (W * dx) / (dx * dy)
+
+            narrow_scaled = np.zeros_like(net_erosion)
+            narrow_scaled[narrow_mask] = net_erosion[narrow_mask] * footprint[narrow_mask]
+        else:
+            narrow_scaled = np.zeros_like(net_erosion)
+
+        # === Combine: max from wide contributions, and narrow cells scaled ===
+        final_erosion = np.maximum(neighbor_erosion_max, narrow_scaled)
+        final_erosion[np.isnan(final_erosion)]=0
+
+        if num == 0:
+            erosion_depth = np.zeros_like(grid_x, dtype=float)
+        erosion_depth += final_erosion*timestep
+
+        topo_ero = topo-erosion_depth 
+        topo_ero[topo_ero>topo]=topo[topo_ero>topo]
+
+        phi = rho_water*g*(topo_ero) + k*rho_ice*g*ice_thickness
+
+        num += 1
+
+        if num == int(runtime/4):
+            percent = 25
+            print(f'Progress: {percent} %')
+        elif num == int(runtime/2):
+            percent = 50
+            print(f'Progress: {percent} %')
+        elif num == int(runtime/2)+int(runtime/4):
+            percent = 75
+            print(f'Progress: {percent} %')
+        elif num == runtime:
+            print('Model run finished! Writing output files...')
+    
+
+        
+        if num == runtime:
+            output = {
+                'erosion_rate': erosion_rate,
+                'deposition_rate': deposition_rate,
+                'net_change': net_erosion, 
+                'erosion_depth': erosion_depth, 
+                'subglacial_discharge': subglacial_discharge, 
+                'slope': slope_along_line
+            }
+            
+            if diagnosticsFlag == 1:
+                make_plot(slope_along_line, erosion_rate, 'slope_vs_E')
+                make_plot(slope_along_line, deposition_rate, 'slope_vs_D')
+                make_plot(slope_along_line, net_erosion, 'slope_vs_Enet')
+                make_plot(slope_along_line, final_erosion, 'slope_vs_Enet_grid')
+                make_plot(D15, erosion_rate, 'D15_vs_E')
+                make_plot(D15, deposition_rate, 'D15_vs_D')
+        
+    return output
+
+

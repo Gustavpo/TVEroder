@@ -1,0 +1,39 @@
+# Model grid settings
+grid:
+  dx: 100.0
+  dy: 100.0
+  Lx: 20000
+  Ly: 100000
+  nx: 201
+  ny: 1001
+
+# Physical parameters
+TunnelEroder:
+  K1: 0.1
+  K2: 6
+  D15: 0.1e-3 #15th percentile grain-size diameter
+  rho_s: 2650 #sediment density
+  f_cc: 0.07 #channel roughness
+  k: 0.925
+  FlowRouter: 'single'
+
+# Subglacial Meltwater
+meltwater:
+  bmr: 0.0
+  smr: 20.0
+  FlowRouter: 'single'
+
+# Numerical parameters
+numerics:
+  runtime: 10
+  timestep: 1
+
+# Filepaths
+paths:
+  input_discharge: "models/experiment1/input/input_discharge.nc"
+  input_topography: "models/experiment1/input/input_topography.nc"
+  input_icethickness: "models/experiment1/input/input_icethickness.nc"
+  input_bmeltrate: "models/experiment1/input/input_bmeltrate.nc"
+  Input_smeltrate: "models/experiment1/input/input_smeltrate.nc"
+  input_D15: "models/experiment1/input/input_D15.nc"
+  output_folder: "models/experiment1/output"
