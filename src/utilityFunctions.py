@@ -34,5 +34,6 @@ def getIcethickness(dy, Ly, nx, ny, topography):
     ice_surface = ice_thickness+topography
     ice_surface[ice_thickness==0]=0
     topography = topography - 0.4*ice_thickness
+    ice_thickness = ice_thickness*1.4
     
     return ice_thickness, topography
