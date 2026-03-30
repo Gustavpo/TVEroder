@@ -249,8 +249,8 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, c_bar, rho_s, f_cc, phi, L_conc
 
         final_erosion = np.zeros_like(topo)
 
-        #net_erosion = np.minimum(erosion_rate - deposition_rate,subglacial_discharge * c_bar / (0.1 * half_width * 2 * L_conc * (1 - porosity)))
-        net_erosion = erosion_rate - deposition_rate
+        net_erosion = np.minimum(erosion_rate - deposition_rate,subglacial_discharge * c_bar / (0.1 * half_width * 2 * L_conc * (1 - porosity)))
+        #net_erosion = erosion_rate - deposition_rate
 
         if np.any(wide_mask):
             # Flatten for vectorization
@@ -310,8 +310,8 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, c_bar, rho_s, f_cc, phi, L_conc
             discharge_across_section_values = out_flat.reshape(ny, nx)
 
             # Your erosion formula
-            #net_erosion = np.minimum(erosion_rate - deposition_rate,discharge_across_section_values * c_bar / (0.1 * half_width * 2 * L_conc * (1 - porosity)))
-            net_erosion = erosion_rate - deposition_rate
+            net_erosion = np.minimum(erosion_rate - deposition_rate,discharge_across_section_values * c_bar / (0.1 * half_width * 2 * L_conc * (1 - porosity)))
+            #net_erosion = erosion_rate - deposition_rate
             
             net_erosion_wide = net_erosion.ravel()[wide_idx]  # (Nw,)
 
