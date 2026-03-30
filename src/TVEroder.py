@@ -103,7 +103,7 @@ def make_plot(X_plot, Y_plot, plotname: str):
 
 
 
-def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag):
+def TunnelEroder(runtime, timestep, K1, K2, D15, c_bar, rho_s, f_cc, phi, L_conc, por, Wmax, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
@@ -114,9 +114,13 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, phi, nx, ny, dx, d
         K1: erosion constant [m/s]
         K2: deposition constant [m/s]
         D15: 15th-percentile grain size distribution grid or scalar
+        c_bar: mass fraction of sediment in water
         rho_s: sediment density [kg/m^3]
         f_cc: channel roughness parameter
         phi: hydraulic potential [Pa]
+        L_conc: length of sediment concentration [m]
+        por: porosity of sediment
+        Wmax: maximum width of tunnel valley [m]
         nx: number of points in x axis
         ny: number of points in y axis
         dx: grid spacing in x [m]
@@ -138,13 +142,13 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, phi, nx, ny, dx, d
 
     ########## defining constants ##########
     mu_water = 1.79*1e-6 #kinematic viscosity of water m2 s-1
-    c_bar = 1500/(2650*1000) # mass fraction
+    #c_bar = 1500/(2650*1000) # mass fraction
     m = 0.05
     rho_water = 1000
     g = 9.81
     k = 0.925
     rho_ice = 920
-    half_width_limit = 300/2 # limit to the possible width of a tunnel valley
+    half_width_limit = Wmax/2 # limit to the possible width of a tunnel valley
     min_slope = 1e-4
  
     erosion_rate = np.zeros_like(topo)
@@ -221,8 +225,8 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, phi, nx, ny, dx, d
         theta = ss/((rho_s-rho_water)*g*D15)
         theta_c = ss_c/((rho_s-rho_water)*g*D15)
         theta_max = 1000 # 1-10
-        L_conc = 1000
-        porosity = 0.3
+        #L_conc = 1000
+        porosity = por
 
         erosion_rate = K1 * v_s * np.minimum(np.maximum((theta-theta_c),0),theta_max)**(3/2)
         deposition_rate = K2 * v_s * c_bar * (g*(rho_s-rho_water)*D15/ss)
