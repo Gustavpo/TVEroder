@@ -12,8 +12,12 @@ TunnelEroder:
   K1: 0.1
   K2: 6
   D15: 0.1e-3 #15th percentile grain-size diameter
+  c_bar: 0.0005660377 # sediment mass fraction - standard is 1500 / (density * 1000)
   rho_s: 2650 #sediment density
   f_cc: 0.07 #channel roughness
+  L_conc: 1000.0 #length scale for sediment concentration
+  por: 0.3 #sediment porosity
+  Wmax: 300 #maximum channel width
   k: 0.925
   FlowRouter: 'single'
 
