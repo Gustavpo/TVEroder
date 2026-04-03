@@ -171,42 +171,71 @@ net_change             = output["net_change"].values
 erosion_depth          = output["erosion_depth"].values
 subglacial_discharge   = output["subglacial_discharge"].values
 slope                  = output["slope"].values
+width                  = output["width"].values
 
 
 # In[7]:
 
 
-fig, ax = plt.subplots(1, 4, figsize=(20, 10))
+#fig, ax = plt.subplots(1, 5, figsize=(20, 10))
 
-im = ax[0].imshow(erosion_rate, cmap=cmcra.batlowK, interpolation='none')
-fig.colorbar(im, ax=ax[0], label='', fraction=0.15, pad=0.1)
-ax[0].set_title('Erosion rate')
-ax[0].set_xlabel('')
-ax[0].set_ylabel('')
-ax[0].axis('on')
+#im = ax[0].imshow(erosion_rate, cmap=cmcra.batlowK, interpolation='none')
+#fig.colorbar(im, ax=ax[0], label='', fraction=0.15, pad=0.1)
+#ax[0].set_title('Erosion rate')
+#ax[0].set_xlabel('')
+#ax[0].set_ylabel('')
+#ax[0].axis('on')
 
-im = ax[1].imshow(deposition_rate, cmap=cmcra.batlowK, interpolation='none')
-fig.colorbar(im, ax=ax[1], label='', fraction=0.15, pad=0.1)
-ax[1].set_title('Deposition rate')
-ax[1].set_xlabel('')
-ax[1].set_ylabel('')
-ax[1].axis('on')
+#im = ax[1].imshow(deposition_rate, cmap=cmcra.batlowK, interpolation='none')
+#fig.colorbar(im, ax=ax[1], label='', fraction=0.15, pad=0.1)
+#ax[1].set_title('Deposition rate')
+#ax[1].set_xlabel('')
+#ax[1].set_ylabel('')
+#ax[1].axis('on')
 
-im = ax[2].imshow(net_change, cmap=cmcra.batlowK, interpolation='none')
-fig.colorbar(im, ax=ax[2], label='', fraction=0.15, pad=0.1)
-ax[2].set_title('Net erosion rate')
-ax[2].set_xlabel('')
-ax[2].set_ylabel('')
-ax[2].axis('on')
+#im = ax[2].imshow(net_change, cmap=cmcra.batlowK, interpolation='none')
+#fig.colorbar(im, ax=ax[2], label='', fraction=0.15, pad=0.1)
+#ax[2].set_title('Net erosion rate')
+#ax[2].set_xlabel('')
+#ax[2].set_ylabel('')
+#ax[2].axis('on')
 
-im = ax[3].imshow(erosion_depth, cmap=cmcra.batlowK, interpolation='none')
-fig.colorbar(im, ax=ax[3], label='', fraction=0.15, pad=0.1)
-ax[3].set_title('Erosion depth')
-ax[3].set_xlabel('')
-ax[3].set_ylabel('')
-ax[3].axis('on')
+#im = ax[3].imshow(width, cmap=cmcra.batlowK, interpolation='none')
+#fig.colorbar(im, ax=ax[3], label='', fraction=0.15, pad=0.1)
+#ax[3].set_title('Width')
+#ax[3].set_xlabel('')
+#ax[3].set_ylabel('')
+#ax[3].axis('on')
+
+#im = ax[4].imshow(erosion_depth, cmap=cmcra.batlowK, interpolation='none')
+#fig.colorbar(im, ax=ax[4], label='', fraction=0.15, pad=0.1)
+#ax[4].set_title('Erosion depth')
+#ax[4].set_xlabel('')
+#ax[4].set_ylabel('')
+#ax[4].axis('on')
 
 #plt.show()
+#plt.savefig("my_figure_2.png", dpi=300, bbox_inches="tight")
+
+fig, ax = plt.subplots(1, 5, figsize=(24, 4.8), constrained_layout=True)
+
+plots = [
+    (erosion_rate, "Erosion rate"),
+    (deposition_rate, "Deposition rate"),
+    (net_change, "Net erosion rate"),
+    (width, "Width"),
+    (erosion_depth, "Erosion depth"),
+]
+
+for a, (data, title) in zip(ax, plots):
+    im = a.imshow(data, cmap=cmcra.batlowK, interpolation='none', aspect='equal')
+    cbar = fig.colorbar(im, ax=a, shrink=0.8, pad=0.02)
+    cbar.ax.tick_params(labelsize=8)
+
+    a.set_title(title, fontsize=11)
+    a.set_xticks([])
+    a.set_yticks([])
+
 plt.savefig("my_figure_2.png", dpi=300, bbox_inches="tight")
 
 

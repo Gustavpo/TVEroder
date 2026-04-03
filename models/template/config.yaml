@@ -2,8 +2,8 @@
 grid:
   dx: 100.0
   dy: 100.0
-  Lx: 20000 
-  Ly: 100000 
+  Lx: 1200  
+  Ly: 2000   
   topo_type: 'flat'
 
 # Physical parameters
@@ -24,8 +24,8 @@ meltwater:
   surface_input_type: 'moulin'   # Options: moulin, distributed
   surface_distribution: 'fixed'  # Options: fixed, random
   number_of_moulins: 1
-  moulin_position_x: [10000]
-  moulin_position_y: [18000]
+  moulin_position_x: [600]
+  moulin_position_y: [200]
   bmr: 0.0
   smr: 20.0
   FlowRouter: 'single'
