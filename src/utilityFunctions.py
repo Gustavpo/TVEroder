@@ -4,9 +4,10 @@ def getTopography(nx, ny, Type):
 
     if Type == 'gaussian':
         np.random.seed(0)
-        topography = np.random.normal(1,0.5,size=(ny, nx))
+        #topography = np.random.normal(1,0.5,size=(ny, nx))
+        topography = np.random.normal(5,1.5,size=(ny, nx))
     elif Type == 'flat':
-        topography = np.zeros(ny,nx)
+        topography = np.zeros((ny,nx))
     else:
         print('Error: topography can be Type *gaussian* or *flat*')
 
@@ -17,7 +18,7 @@ def getIcethickness(dy, Ly, nx, ny, topography):
     grid_y = np.arange(0, Ly + dy, dy)
 
     # Generate perfectly plastic ice-sheet profile
-    sigma = 15
+    sigma = 1
 
     Hv = np.sqrt(sigma*(1+0.4)*grid_y)
     hv = np.sqrt(sigma/(1+0.4)*grid_y)

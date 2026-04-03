@@ -1,12 +1,21 @@
 import numpy as np
 import yaml
 import xarray as xr
+import argparse
 
 from src.TVEroder import getSubglacialMeltwater, getHydraulicHead, TunnelEroder
+from pathlib import Path
 
-modelname = 'experiment1'
+parser = argparse.ArgumentParser()
+parser.add_argument("--model", required=True, help="Model name")
 
-with open(f"models/{modelname}/config.yaml", "r") as f:
+args = parser.parse_args()
+modelname = args.model
+
+base_dir = Path(f"models/{modelname}")
+base_dir_input = Path(f"models/{modelname}/input")
+
+with open(f"{base_dir}/config.yaml", "r") as f:
     config = yaml.safe_load(f)
 
     # Extract scalars
@@ -18,22 +27,25 @@ with open(f"models/{modelname}/config.yaml", "r") as f:
     # Load NetCDF arrays
     paths = config["paths"]
     data = dict(
-                discharge       = xr.open_dataarray(paths["input_discharge"]).values,
-                topography      = xr.open_dataarray(paths["input_topography"]).values,
-                icethickness    = xr.open_dataarray(paths["input_icethickness"]).values,
-                bmeltrate       = xr.open_dataarray(paths["input_bmeltrate"]).values,
-                smeltrate       = xr.open_dataarray(paths["Input_smeltrate"]).values,
-                D15             = xr.open_dataarray(paths["input_D15"]).values
+                discharge       = xr.open_dataarray(base_dir_input / paths["input_discharge"]).values,
+                topography      = xr.open_dataarray(base_dir_input / paths["input_topography"]).values,
+                icethickness    = xr.open_dataarray(base_dir_input / paths["input_icethickness"]).values,
+                bmeltrate       = xr.open_dataarray(base_dir_input / paths["input_bmeltrate"]).values,
+                smeltrate       = xr.open_dataarray(base_dir_input / paths["Input_smeltrate"]).values,
+                D15             = xr.open_dataarray(base_dir_input / paths["input_D15"]).values
     )
-    outputfolder = paths['output_folder']
+    outputfolder = base_dir / paths['output_folder']
 
 # --- GRID PARAMETERS ---
 dx   = grid["dx"]
 dy   = grid["dy"]
 Lx   = grid["Lx"]
 Ly   = grid["Ly"]
-nx   = grid["nx"]
-ny   = grid["ny"]
+#nx   = grid["nx"]
+#ny   = grid["ny"]
+nx = int(Lx/dx+1)
+ny = int(Ly/dy+1)
+
 
 # --- TUNNEL ERODER PHYSICS ---
 K1      = params_erosion["K1"]
@@ -42,6 +54,8 @@ D15_val = params_erosion["D15"]
 rho_s   = params_erosion["rho_s"]
 f_cc    = params_erosion["f_cc"]
 k       = params_erosion["k"]
+cbar    = params_erosion["cbar"]
+Wmax    = params_erosion["Wmax"]
 flow_router_tunnel = params_erosion["FlowRouter"]
 
 # --- MELTWATER PHYSICS ---
@@ -66,7 +80,7 @@ subglacial_water_flux, subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx,
 
 # --- RUN MODEL ---
 output = TunnelEroder(runtime, timestep, 
-                      K1, K2, D15_val, rho_s, f_cc, phi, 
+                      K1, K2, D15_val, rho_s, f_cc, cbar, Wmax / 2, phi, 
                       nx, ny, dx, dy, Lx, Ly, 
                       subglacial_water_flux, subglacial_discharge, data['topography'], data['icethickness'], 
                       flow_router_tunnel, 

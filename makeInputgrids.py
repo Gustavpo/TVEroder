@@ -1,20 +1,53 @@
 import numpy as np
 import xarray as xr
+import argparse
+import sys
+import yaml
 
 from src.utilityFunctions import getTopography, getIcethickness
+from pathlib import Path
 
-modelname = 'experiment1'
+parser = argparse.ArgumentParser()
+parser.add_argument("--model", required=True, help="Model name")
+#parser.add_argument("--topo", required=True, help="Topography: gaussian or flat")
 
-# Define the grid size
-dx = 100
-dy = 100
-Lx = 20000
-Ly = 100000
+args = parser.parse_args()
+modelname = args.model
+
+path = Path(f"models/{modelname}")
+if not path.is_dir():
+    print(f"Error: directory '{path}' does not exist.")
+    sys.exit(1)
+
+input_dir = Path(f"models/{modelname}/input")
+input_dir.mkdir(parents=True, exist_ok=True)
+
+output_dir = Path(f"models/{modelname}/output")
+output_dir.mkdir(parents=True, exist_ok=True)
+
+# Read config file
+config_path = path / "config.yaml"
+
+if not config_path.is_file():
+    print(f"Error: file '{config_path}' does not exist.")
+    sys.exit(1)
+
+# If it exists, read it
+with config_path.open("r") as f:
+    config = yaml.safe_load(f)
+    grid = config["grid"]
+
+# --- GRID PARAMETERS ---
+dx = grid["dx"]
+dy = grid["dy"]
+Lx = grid["Lx"]
+Ly = grid["Ly"]
 nx = int(Lx/dx+1)
 ny = int(Ly/dy+1)
 
 # get topography
-topography      = getTopography(nx, ny, 'gaussian')
+topotype = grid["topo_type"]
+topography      = getTopography(nx, ny, topotype)
 
 # get ice thickness
 ice_thickness, topography_updated   = getIcethickness(dy, Ly, nx, ny, topography)

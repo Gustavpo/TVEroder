@@ -1,0 +1,48 @@
+# Model grid settings
+grid:
+  dx: 100.0
+  dy: 100.0
+  Lx: 20000 
+  Ly: 100000 
+  topo_type: 'flat'
+
+# Physical parameters
+TunnelEroder:
+  K1: 0.1
+  K2: 6
+  #D15: 3.0e-4 #15th percentile grain-size diameter
+  D15: 2.0e-4 #15th percentile grain-size diameter
+  rho_s: 2650 #sediment density
+  f_cc: 0.07 #channel roughness
+  k: 0.925
+  cbar: 0.01
+  Wmax: 1000
+  FlowRouter: 'single'
+
+# Subglacial Meltwater
+meltwater:
+  surface_input_type: 'moulin'   # Options: moulin, distributed
+  surface_distribution: 'fixed'  # Options: fixed, random
+  number_of_moulins: 1
+  moulin_position_x: [10000]
+  moulin_position_y: [18000]
+  bmr: 0.0
+  smr: 20.0
+  FlowRouter: 'single'
+
+# Numerical parameters
+numerics:
+  runtime: 1
+  #timestep: 31557600
+  timestep: 1
+  #timestep: 1
+
+# Filepaths
+paths:
+  input_discharge:    "input_discharge.nc"
+  input_topography:   "input_topography.nc"
+  input_icethickness: "input_icethickness.nc"
+  input_bmeltrate:    "input_bmeltrate.nc"
+  Input_smeltrate:    "input_smeltrate.nc"
+  input_D15:          "input_D15.nc"
+  output_folder:      "output"

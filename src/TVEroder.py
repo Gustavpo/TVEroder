@@ -103,7 +103,7 @@ def make_plot(X_plot, Y_plot, plotname: str):
 
 
 
-def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag):
+def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
@@ -116,6 +116,8 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, phi, nx, ny, dx, d
         D15: 15th-percentile grain size distribution grid or scalar
         rho_s: sediment density [kg/m^3]
         f_cc: channel roughness parameter
+        cbar: volumetric suspended sediment concentration
+        Wmax_half: maximum half width of channel
         phi: hydraulic potential [Pa]
         nx: number of points in x axis
         ny: number of points in y axis
@@ -138,13 +140,15 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, phi, nx, ny, dx, d
 
     ########## defining constants ##########
     mu_water = 1.79*1e-6 #kinematic viscosity of water m2 s-1
-    c_bar = 1500/(2650*1000) # mass fraction
+    #c_bar = 1500/(2650*1000) # mass fraction
+    c_bar = cbar
     m = 0.05
     rho_water = 1000
     g = 9.81
     k = 0.925
     rho_ice = 920
-    half_width_limit = 300/2 # limit to the possible width of a tunnel valley
+    #half_width_limit = 300/2 # limit to the possible width of a tunnel valley
+    half_width_limit = Wmax_half
     min_slope = 1e-4
  
     erosion_rate = np.zeros_like(topo)
@@ -202,35 +206,101 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, phi, nx, ny, dx, d
 
 
         ########## calculating depth hp, velocity up and tunnel width ##########
-        R = rho_s/rho_ice-1
-        v_s = R*g*D15**2/(18*mu_water+np.sqrt(0.75*R*g*D15**3))
-        Re = v_s/np.sqrt(R*g*D15)
-        hp = 85.1*D15*np.sqrt(Re/slope_along_line)
-        up = np.sqrt(8*g*hp*slope_along_line/f_cc)
-        width = subglacial_discharge/(up*hp)
-        half_width = width/2
-        half_width[half_width>=half_width_limit] = half_width_limit
-        x_tunnelside1 = -unit_dir_vec_y*half_width+grid_x
-        y_tunnelside1 = unit_dir_vec_x*half_width+grid_y
-        x_tunnelside2 = unit_dir_vec_y*half_width+grid_x
-        y_tunnelside2 = -unit_dir_vec_x*half_width+grid_y
+        #R = rho_s/rho_ice-1
+        #v_s = R*g*D15**2/(18*mu_water+np.sqrt(0.75*R*g*D15**3))
+        #Re = v_s/np.sqrt(R*g*D15)
+        #hp = 85.1*D15*np.sqrt(Re/slope_along_line)
+        #up = np.sqrt(8*g*hp*slope_along_line/f_cc)
+        #width = subglacial_discharge/(up*hp)
+        #half_width = width/2
+        #half_width[half_width>=half_width_limit] = half_width_limit
+        #x_tunnelside1 = -unit_dir_vec_y*half_width+grid_x
+        #y_tunnelside1 = unit_dir_vec_x*half_width+grid_y
+        #x_tunnelside2 = unit_dir_vec_y*half_width+grid_x
+        #y_tunnelside2 = -unit_dir_vec_x*half_width+grid_y
 
         ########## calculating the net erosion at each tunnel valley cell ##########    
-        ss = 1/8*f_cc*rho_water*up**2
-        ss_c = m*D15*g*(rho_s-rho_water) #+yield_strength
-        theta = ss/((rho_s-rho_water)*g*D15)
-        theta_c = ss_c/((rho_s-rho_water)*g*D15)
-        theta_max = 1000 # 1-10
-        L_conc = 1000
-        porosity = 0.3
+        #ss = 1/8*f_cc*rho_water*up**2
+        #ss_c = m*D15*g*(rho_s-rho_water) #+yield_strength
+        #theta = ss/((rho_s-rho_water)*g*D15)
+        #theta_c = ss_c/((rho_s-rho_water)*g*D15)
+        #theta_max = 1000 # 1-10
+        #L_conc = 1000
+        #eta = 1
+        #porosity = 0.4
 
-        erosion_rate = K1 * v_s * np.minimum(np.maximum((theta-theta_c),0),theta_max)**(3/2)
-        deposition_rate = K2 * v_s * c_bar * (g*(rho_s-rho_water)*D15/ss)
+        #erosion_rate = K1 * v_s * np.minimum(np.maximum((theta-theta_c),0),theta_max)**(3/2)
+        #deposition_rate = K2 * v_s * c_bar * (g*(rho_s-rho_water)*D15/ss)
+
+        # Wed Apr  1 11:27:27 AM CEST 2026 DOHCC Updated script 
+        ########## calculating depth hp, velocity up and tunnel width ##########
+
+        R = rho_s / rho_water - 1.0
+        v_s = R * g * D15**2 / (18.0 * mu_water + np.sqrt(0.75 * R * g * D15**3))
+        Re = v_s / np.sqrt(R * g * D15)
+
+        # --- Parker (unconstrained) geometry ---
+        hp_parker = 85.1 * D15 * np.sqrt(Re / slope_along_line)
+        up_parker = np.sqrt(8.0 * g * hp_parker * slope_along_line / f_cc)
+        width_parker = subglacial_discharge / (up_parker * hp_parker)
+
+        # --- Maximum allowed width ---
+        width_max = 2.0 * half_width_limit
+
+        # --- Identify width-limited cells ---
+        is_width_limited = width_parker >= width_max
+
+        # Start from Parker solution
+        hp = hp_parker.copy()
+        up = up_parker.copy()
+        width = width_parker.copy()
+
+        # --- Recompute geometry where width exceeds width_max ---
+        # Solve Q = Wmax * h * sqrt(8 g h S / f)
+        # => h = [ Q / (Wmax * sqrt(8 g S / f)) ]^(2/3)
+        prefactor = width_max * np.sqrt(8.0 * g * slope_along_line / f_cc)
+        hp_width_limited = (subglacial_discharge / prefactor)**(2.0 / 3.0)
+        up_width_limited = np.sqrt(8.0 * g * hp_width_limited * slope_along_line / f_cc)
+
+        hp[is_width_limited] = hp_width_limited[is_width_limited]
+        up[is_width_limited] = up_width_limited[is_width_limited]
+        width[is_width_limited] = width_max
+
+        half_width = width / 2.0
+
+        x_tunnelside1 = -unit_dir_vec_y * half_width + grid_x
+        y_tunnelside1 =  unit_dir_vec_x * half_width + grid_y
+        x_tunnelside2 =  unit_dir_vec_y * half_width + grid_x
+        y_tunnelside2 = -unit_dir_vec_x * half_width + grid_y
+
+        ########## calculating the net erosion at each tunnel valley cell ##########
+
+        # Recompute shear stress using the ACTUAL geometry
+        ss = 1.0 / 8.0 * f_cc * rho_water * up**2
+        # equivalently: ss = rho_water * g * hp * slope_along_line
+        
+        ss_c = m * D15 * g * (rho_s - rho_water)   # + yield_strength
+        
+        theta = ss / ((rho_s - rho_water) * g * D15)
+        theta_c = ss_c / ((rho_s - rho_water) * g * D15)
+        
+        theta_max = 1000.0   # 1-10
+        L_conc = 1000.0
+        eta = 1.0
+        porosity = 0.4
+
+        erosion_rate = K1 * v_s * np.minimum(np.maximum(theta - theta_c, 0.0), theta_max)**(3.0 / 2.0)
+
+        # Keep your existing notation exactly:
+        deposition_rate = K2 * v_s * c_bar * np.sqrt(g * (rho_s - rho_water) * D15 / ss)
+
+        # If you intended the Walder/Fowler-style form instead, use:
+        #net_erosion_rate = erosion_rate - deposition_rate
+
         erosion_rate[np.isnan(erosion_rate)] = 0
         erosion_rate[np.isinf(erosion_rate)] = 0
         deposition_rate[np.isnan(deposition_rate)] = 0
         deposition_rate[np.isinf(deposition_rate)] = 0
-
 
         # 2) Number of samples across each transect (inclusive endpoints)
         num_points = int(np.ceil((2 * half_width_limit) / dx)) + 1
@@ -245,8 +315,8 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, phi, nx, ny, dx, d
 
         final_erosion = np.zeros_like(topo)
 
-        #net_erosion = np.minimum(erosion_rate - deposition_rate,subglacial_discharge * c_bar / (0.1 * half_width * 2 * L_conc * (1 - porosity)))
-        net_erosion = erosion_rate - deposition_rate
+        net_erosion = np.minimum(erosion_rate - deposition_rate,subglacial_discharge * c_bar / (eta * half_width * 2 * L_conc * (1 - porosity)))
+        #net_erosion = erosion_rate - deposition_rate
 
         if np.any(wide_mask):
             # Flatten for vectorization
@@ -306,8 +376,8 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, phi, nx, ny, dx, d
             discharge_across_section_values = out_flat.reshape(ny, nx)
 
             # Your erosion formula
-            #net_erosion = np.minimum(erosion_rate - deposition_rate,discharge_across_section_values * c_bar / (0.1 * half_width * 2 * L_conc * (1 - porosity)))
-            net_erosion = erosion_rate - deposition_rate
+            net_erosion = np.minimum(erosion_rate - deposition_rate,discharge_across_section_values * c_bar / (eta * half_width * 2 * L_conc * (1 - porosity)))
+            #net_erosion = erosion_rate - deposition_rate
             
             net_erosion_wide = net_erosion.ravel()[wide_idx]  # (Nw,)
 
