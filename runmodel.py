@@ -79,16 +79,37 @@ subglacial_water_flux, subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx,
                                                           flow_router_tunnel)
 
 # --- RUN MODEL ---
+print_all_time_steps = numerics["print_all_time_steps"]
 output = TunnelEroder(runtime, timestep, 
                       K1, K2, D15_val, rho_s, f_cc, cbar, Wmax / 2, phi, 
                       nx, ny, dx, dy, Lx, Ly, 
                       subglacial_water_flux, subglacial_discharge, data['topography'], data['icethickness'], 
                       flow_router_tunnel, 
-                      DiagnosticsFlag)
+                      DiagnosticsFlag, print_all_time_steps)
 
+if print_all_time_steps:
+    time = np.arange(runtime) * timestep
+    x = np.linspace(0, Lx, nx)
+    y = np.linspace(0, Ly, ny)
 
-ds = xr.Dataset(
-    {key: (("y", "x"), value) for key, value in output.items()}
-)
+    ds = xr.Dataset(
+        {key: (("time", "y", "x"), value) for key, value in output.items()},
+        coords={
+            "time": time,
+            "y": y,
+            "x": x,
+        },
+    )
+else:
+    ds = xr.Dataset(
+        {key: (("y", "x"), value) for key, value in output.items()}
+    )
 
 ds.to_netcdf(f"{outputfolder}/outputfile.nc")
+
+
+#ds = xr.Dataset(
+#    {key: (("y", "x"), value) for key, value in output.items()}
+#)
+#
+#ds.to_netcdf(f"{outputfolder}/outputfile.nc")

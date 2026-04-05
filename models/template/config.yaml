@@ -36,6 +36,7 @@ numerics:
   #timestep: 31557600
   timestep: 1
   #timestep: 1
+  print_all_time_stepss: false
 
 # Filepaths
 paths:

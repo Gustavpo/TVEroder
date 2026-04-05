@@ -103,7 +103,7 @@ def make_plot(X_plot, Y_plot, plotname: str):
 
 
 
-def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag):
+def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag, print_all_time_steps):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
@@ -156,9 +156,22 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
 
     discharge_mask = subglacial_discharge > 0
 
-    num = 0
-    print('Starting time loop...')
-    while num < runtime:            
+
+    if print_all_time_steps:
+        erosion_rate_out = np.zeros((runtime, ny, nx))
+        deposition_rate_out = np.zeros((runtime, ny, nx))
+        net_change_out = np.zeros((runtime, ny, nx))
+        erosion_depth_out = np.zeros((runtime, ny, nx))
+        subglacial_discharge_out = np.zeros((runtime, ny, nx))
+        slope_out = np.zeros((runtime, ny, nx))
+        width_out = np.zeros((runtime, ny, nx))
+
+    #num = 0
+    #print('Starting time loop...', runtime)
+    print(f"Starting time loop... {runtime} steps (with dt = {timestep} s)")
+    #while num < runtime:            
+    last_printed = -1
+    for num in range(runtime):
         
         hh = phi / (1000 * 9.81)
         
@@ -472,9 +485,9 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
         #print("NaNs in final_erosion:", np.sum(~np.isfinite(final_erosion)))
         #print("positive neighbor_erosion_max:", np.sum(neighbor_erosion_max > 0))
         #print("positive final_erosion:", np.sum(final_erosion > 0))
-        print("wide cells:", np.sum(wide_mask))
-        print("nonzero net_erosion:", np.sum(net_erosion > 0))
-        print("nonzero final_erosion:", np.sum(final_erosion > 0))
+       # print("wide cells:", np.sum(wide_mask))
+       # print("nonzero net_erosion:", np.sum(net_erosion > 0))
+       # print("nonzero final_erosion:", np.sum(final_erosion > 0))
 
         #final_erosion = np.maximum(neighbor_erosion_max, narrow_scaled) # ORIG
         final_erosion[np.isnan(final_erosion)]=0
@@ -488,49 +501,93 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
 
         phi = rho_water*g*(topo_ero) + k*rho_ice*g*ice_thickness
 
-        num += 1
+        #num += 1
 
-        if num == int(runtime/4):
-            percent = 25
-            print(f'Progress: {percent} %')
-        elif num == int(runtime/2):
-            percent = 50
-            print(f'Progress: {percent} %')
-        elif num == int(runtime/2)+int(runtime/4):
-            percent = 75
-            print(f'Progress: {percent} %')
-        elif num == runtime:
-            print('Model run finished! Writing output files...')
+        #progress = int(100 * (num + 1) / runtime)
+        #if progress in [25, 50, 75, 100]:
+        #    print(f"Progress: {progress} %")
+
+
+        progress = int(100 * (num + 1) / runtime)
+
+        if progress // 25 > last_printed:
+            last_printed = progress // 25
+            print(f"Progress: {last_printed * 25} %")
+        #if num == int(runtime/4):
+        #    percent = 25
+        #    print(f'Progress: {percent} %')
+        #elif num == int(runtime/2):
+        #    percent = 50
+        #    print(f'Progress: {percent} %')
+        #elif num == int(runtime/2)+int(runtime/4):
+        #    percent = 75
+        #    print(f'Progress: {percent} %')
+        #elif num == runtime - 1:
+        #    print('Model run finished! Writing output files...')
     
 
         #print("Non-zero net_erosion cells:", np.sum(net_erosion > 0))
         #print("Non-zero final_erosion cells:", np.sum(final_erosion > 0))
-        print("wide cells:", np.sum(wide_mask))
-        print("nonzero net_erosion:", np.sum(net_erosion != 0))
-        print("nonzero neighbor_erosion_max:", np.sum(neighbor_erosion_max != 0))
-        print("nonzero final_erosion:", np.sum(final_erosion != 0))
-        print("min/max net_erosion:", np.nanmin(net_erosion), np.nanmax(net_erosion))
-        print("min/max neighbor_erosion_max:", np.nanmin(neighbor_erosion_max), np.nanmax(neighbor_erosion_max))
+       # print("wide cells:", np.sum(wide_mask))
+       # print("nonzero net_erosion:", np.sum(net_erosion != 0))
+       # print("nonzero neighbor_erosion_max:", np.sum(neighbor_erosion_max != 0))
+       # print("nonzero final_erosion:", np.sum(final_erosion != 0))
+       # print("min/max net_erosion:", np.nanmin(net_erosion), np.nanmax(net_erosion))
+       # print("min/max neighbor_erosion_max:", np.nanmin(neighbor_erosion_max), np.nanmax(neighbor_erosion_max))
+
+        if print_all_time_steps:
+            erosion_rate_out[num, :, :] = erosion_rate
+            deposition_rate_out[num, :, :] = deposition_rate
+            net_change_out[num, :, :] = final_erosion
+            erosion_depth_out[num, :, :] = erosion_depth
+            subglacial_discharge_out[num, :, :] = subglacial_discharge
+            slope_out[num, :, :] = slope_along_line
+            width_out[num, :, :] = width
         
-        if num == runtime:
-            output = {
-                'erosion_rate': erosion_rate,
-                'deposition_rate': deposition_rate,
-                #'net_change': net_erosion, 
-                'net_change': final_erosion, 
-                'erosion_depth': erosion_depth, 
-                'subglacial_discharge': subglacial_discharge, 
-                'slope': slope_along_line,
-                'width': width,
-            }
+        else:
+            if num == runtime - 1:
+                output = {
+                    "erosion_rate": erosion_rate,
+                    "deposition_rate": deposition_rate,
+                    "net_change": final_erosion,
+                    "erosion_depth": erosion_depth,
+                    "subglacial_discharge": subglacial_discharge,
+                    "slope": slope_along_line,
+                    "width": width,
+                }
+
+#        if num == runtime:
+#            output = {
+#                'erosion_rate': erosion_rate,
+#                'deposition_rate': deposition_rate,
+#                #'net_change': net_erosion, 
+#                'net_change': final_erosion, 
+#                'erosion_depth': erosion_depth, 
+#                'subglacial_discharge': subglacial_discharge, 
+#                'slope': slope_along_line,
+#                'width': width,
+#            }
             
-            if diagnosticsFlag == 1:
-                make_plot(slope_along_line, erosion_rate, 'slope_vs_E')
-                make_plot(slope_along_line, deposition_rate, 'slope_vs_D')
-                make_plot(slope_along_line, net_erosion, 'slope_vs_Enet')
-                make_plot(slope_along_line, final_erosion, 'slope_vs_Enet_grid')
-                make_plot(D15, erosion_rate, 'D15_vs_E')
-                make_plot(D15, deposition_rate, 'D15_vs_D')
+    if diagnosticsFlag == 1:
+        make_plot(slope_along_line, erosion_rate, 'slope_vs_E')
+        make_plot(slope_along_line, deposition_rate, 'slope_vs_D')
+        make_plot(slope_along_line, net_erosion, 'slope_vs_Enet')
+        make_plot(slope_along_line, final_erosion, 'slope_vs_Enet_grid')
+        make_plot(D15, erosion_rate, 'D15_vs_E')
+        make_plot(D15, deposition_rate, 'D15_vs_D')
+
+
+
+    if print_all_time_steps:
+        output = {
+            "erosion_rate": erosion_rate_out,
+            "deposition_rate": deposition_rate_out,
+            "net_change": net_change_out,
+            "erosion_depth": erosion_depth_out,
+            "subglacial_discharge": subglacial_discharge_out,
+            "slope": slope_out,
+            "width": width_out,
+        }
         
     return output
 
