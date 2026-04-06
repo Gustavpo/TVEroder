@@ -44,10 +44,12 @@ Lx = grid["Lx"]
 Ly = grid["Ly"]
 nx = int(Lx/dx+1)
 ny = int(Ly/dy+1)
+mean = grid["mean"]
+stdev = grid["stdev"]
 
 # get topography
 topotype = grid["topo_type"]
-topography      = getTopography(nx, ny, topotype)
+topography      = getTopography(nx, ny, topotype, mean, stdev)
 
 # get ice thickness
 ice_thickness, topography_updated   = getIcethickness(dy, Ly, nx, ny, topography)

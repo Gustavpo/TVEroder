@@ -1,11 +1,11 @@
 import numpy as np
 
-def getTopography(nx, ny, Type):
+def getTopography(nx, ny, Type, mean, stdev):
 
     if Type == 'gaussian':
         np.random.seed(0)
         #topography = np.random.normal(1,0.5,size=(ny, nx))
-        topography = np.random.normal(5,1.5,size=(ny, nx))
+        topography = np.random.normal(mean, stdev, size=(ny, nx))
     elif Type == 'flat':
         topography = np.zeros((ny,nx))
     else:

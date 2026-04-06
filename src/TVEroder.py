@@ -154,7 +154,6 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
     erosion_rate = np.zeros_like(topo)
     deposition_rate = np.zeros_like(topo)
 
-    discharge_mask = subglacial_discharge > 0
 
 
     if print_all_time_steps:
@@ -186,6 +185,7 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
 
         hh_updated = flow_graph.update_routes(hh)
         subglacial_discharge = flow_graph.accumulate(subglacial_water_flux)
+        discharge_mask = subglacial_discharge > 0
         hh_dy, hh_dx = np.gradient(hh_updated, dy, dx)
 
         graph = flow_graph.impl()
@@ -494,12 +494,15 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
 
         if num == 0:
             erosion_depth = np.zeros_like(grid_x, dtype=float)
-        erosion_depth += final_erosion*timestep
+        dz = final_erosion * timestep
+        erosion_depth += dz
+        #erosion_depth += final_erosion*timestep
 
-        topo_ero = topo-erosion_depth 
-        topo_ero[topo_ero>topo]=topo[topo_ero>topo]
-
-        phi = rho_water*g*(topo_ero) + k*rho_ice*g*ice_thickness
+        #topo_ero = topo-erosion_depth 
+        #topo_ero[topo_ero>topo]=topo[topo_ero>topo]
+        #phi = rho_water*g*(topo_ero) + k*rho_ice*g*ice_thickness
+        topo = topo - dz
+        phi = rho_water*g*topo + k*rho_ice*g*ice_thickness
 
         #num += 1
 
