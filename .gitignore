@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+/models/QUASI_exp1
+/models/QUASI_exp2
+/models/QUASI_exp3
+/models/QUASI_exp4
