@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -17,13 +18,17 @@ ZERO_DISCHARGE_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "zero
 WIDTH_LIMITED_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "width_limited"
 
 
-def run_command(args, cwd=REPO_ROOT):
+def run_command(args, cwd=REPO_ROOT, env=None):
+    command_env = os.environ.copy()
+    if env:
+        command_env.update(env)
     return subprocess.run(
         args,
         cwd=cwd,
         check=True,
         text=True,
         capture_output=True,
+        env=command_env,
     )
 
 
@@ -170,6 +175,30 @@ def test_template_workflow_writes_expected_output(template_output_path):
     for variable in expected_variables:
         assert ds[variable].dims == ("y", "x")
         assert np.any(np.isfinite(ds[variable].values))
+
+
+def test_runmodel_sh_no_inspect_overrides_config():
+    model_name = "_test_script_template"
+    model_dir = copy_model_fixture(
+        TEMPLATE_DIR,
+        model_name,
+        {"numerics": {"inspect": True, "diagnostics": False}},
+    )
+    try:
+        run_command(
+            ["./runmodel.sh", "--model", model_name, "--no-inspect"],
+            env={"PYTHON_BIN": sys.executable},
+        )
+
+        output_path = model_dir / "output" / "outputfile.nc"
+        assert output_path.exists()
+        with xr.open_dataset(output_path) as ds:
+            assert "net_change" in ds
+
+        assert not (model_dir / "my_figure_1.png").exists()
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
 
 
 @pytest.mark.parametrize(

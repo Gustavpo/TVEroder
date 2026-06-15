@@ -38,6 +38,13 @@ The script also accepts the same model flag used by the Python entry points:
 ./runmodel.sh --model template
 ```
 
+By default, the script uses `python3`. To run it with a specific interpreter,
+set `PYTHON_BIN`:
+
+```bash
+PYTHON_BIN=.venv/bin/python ./runmodel.sh --model template
+```
+
 If `numerics.inspect` is set to `true` in the model config, the script runs
 the model's `inspectModel.py` after the model completes. To skip inspection for
 a single run, use:

@@ -2,6 +2,8 @@
 
 set -e  # stop on error
 
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+
 usage() {
     echo "Usage: $0 <model_name>"
     echo "   or: $0 --model <model_name>"
@@ -55,11 +57,11 @@ else
         echo "Error: $MODEL_DIR/config.yaml not found"
         exit 1
     fi
-    INSPECT=$(python3 -c 'import sys, yaml; config = yaml.safe_load(open(sys.argv[1])); print(str(bool(config.get("numerics", {}).get("inspect", False))).lower())' "$MODEL_DIR/config.yaml")
+    INSPECT=$("$PYTHON_BIN" -c 'import sys, yaml; config = yaml.safe_load(open(sys.argv[1])); print(str(bool(config.get("numerics", {}).get("inspect", False))).lower())' "$MODEL_DIR/config.yaml")
 fi
 
 # Step 1: generate input grids
-python3 makeInputgrids.py --model "$MODEL"
+"$PYTHON_BIN" makeInputgrids.py --model "$MODEL"
 
 # Step 2: check makeMeltwater.py exists
 if [ ! -f "$MODEL_DIR/makeMeltwater.py" ]; then
@@ -69,16 +71,16 @@ fi
 
 # Step 3: run makeMeltwater.py inside model dir
 cd "$MODEL_DIR"
-python3 makeMeltwater.py
+"$PYTHON_BIN" makeMeltwater.py
 cd "$BASE_DIR"
 
 # Step 4: run model
-python3 runmodel.py --model "$MODEL"
+"$PYTHON_BIN" runmodel.py --model "$MODEL"
 
 # Step 5: inspect model
 if [ "$INSPECT" = true ]; then
     cd "$MODEL_DIR"
-    python3 inspectModel.py
+    "$PYTHON_BIN" inspectModel.py
     cd "$BASE_DIR"
 else
     echo "Skipping inspectModel.py"
