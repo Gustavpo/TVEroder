@@ -13,6 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_DIR = REPO_ROOT / "models" / "template"
 WIDE_CHANNEL_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "wide_channel"
 ZERO_DISCHARGE_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "zero_discharge"
+WIDTH_LIMITED_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "width_limited"
 
 
 def run_command(args, cwd=REPO_ROOT):
@@ -81,6 +82,11 @@ def wide_channel_output_path():
 @pytest.fixture
 def zero_discharge_output_path():
     yield from run_model_workflow(ZERO_DISCHARGE_FIXTURE_DIR, "_test_zero_discharge")
+
+
+@pytest.fixture
+def width_limited_output_path():
+    yield from run_model_workflow(WIDTH_LIMITED_FIXTURE_DIR, "_test_width_limited")
 
 
 def test_template_workflow_writes_expected_output(template_output_path):
@@ -184,3 +190,20 @@ def test_zero_discharge_fixture_is_non_eroding(zero_discharge_output_path):
         values = ds[variable].values
         assert np.all(np.isfinite(values))
         assert np.allclose(values, 0.0)
+
+
+def test_width_limited_fixture_respects_wmax(width_limited_output_path):
+    model_dir, output_path = width_limited_output_path
+    with (model_dir / "config.yaml").open("r") as f:
+        config = yaml.safe_load(f)
+
+    wmax = config["TunnelEroder"]["Wmax"]
+    ds = xr.open_dataset(output_path)
+
+    discharge = ds["subglacial_discharge"].values
+    width = ds["width"].values
+    active = discharge > 0
+
+    assert np.any(active)
+    assert np.nanmax(width[active]) <= wmax
+    assert np.isclose(np.nanmax(width[active]), wmax)
