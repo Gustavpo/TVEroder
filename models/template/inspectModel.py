@@ -72,6 +72,8 @@ flow_router_melt = params_melt["FlowRouter"]
 # --- NUMERICAL PARAMETERS ---
 runtime  = numerics["runtime"]
 timestep = numerics["timestep"]
+inspection_dir = Path("output") / "inspection"
+inspection_dir.mkdir(parents=True, exist_ok=True)
 
 # --- GET INITIAL HYDRAULIC POTENTIAL ---
 initial_phi, initial_hhead = getHydraulicHead(icethickness, topography, k)
@@ -163,8 +165,8 @@ ax[3].set_xlabel('')
 ax[3].set_ylabel('')
 ax[3].axis('on')
 
-#plt.show()
-plt.savefig("my_figure_1.png", dpi=300, bbox_inches="tight")
+plt.savefig(inspection_dir / "input_overview.png", dpi=300, bbox_inches="tight")
+plt.close(fig)
 
 
 
@@ -182,49 +184,6 @@ subglacial_discharge   = get_plot_array(output, "subglacial_discharge")
 slope                  = get_plot_array(output, "slope")
 width                  = get_plot_array(output, "width")
 
-
-# In[7]:
-
-
-#fig, ax = plt.subplots(1, 5, figsize=(20, 10))
-
-#im = ax[0].imshow(erosion_rate, cmap=cmcra.batlowK, interpolation='none')
-#fig.colorbar(im, ax=ax[0], label='', fraction=0.15, pad=0.1)
-#ax[0].set_title('Erosion rate')
-#ax[0].set_xlabel('')
-#ax[0].set_ylabel('')
-#ax[0].axis('on')
-
-#im = ax[1].imshow(deposition_rate, cmap=cmcra.batlowK, interpolation='none')
-#fig.colorbar(im, ax=ax[1], label='', fraction=0.15, pad=0.1)
-#ax[1].set_title('Deposition rate')
-#ax[1].set_xlabel('')
-#ax[1].set_ylabel('')
-#ax[1].axis('on')
-
-#im = ax[2].imshow(net_change, cmap=cmcra.batlowK, interpolation='none')
-#fig.colorbar(im, ax=ax[2], label='', fraction=0.15, pad=0.1)
-#ax[2].set_title('Net erosion rate')
-#ax[2].set_xlabel('')
-#ax[2].set_ylabel('')
-#ax[2].axis('on')
-
-#im = ax[3].imshow(width, cmap=cmcra.batlowK, interpolation='none')
-#fig.colorbar(im, ax=ax[3], label='', fraction=0.15, pad=0.1)
-#ax[3].set_title('Width')
-#ax[3].set_xlabel('')
-#ax[3].set_ylabel('')
-#ax[3].axis('on')
-
-#im = ax[4].imshow(erosion_depth, cmap=cmcra.batlowK, interpolation='none')
-#fig.colorbar(im, ax=ax[4], label='', fraction=0.15, pad=0.1)
-#ax[4].set_title('Erosion depth')
-#ax[4].set_xlabel('')
-#ax[4].set_ylabel('')
-#ax[4].axis('on')
-
-#plt.show()
-#plt.savefig("my_figure_2.png", dpi=300, bbox_inches="tight")
 
 fig, ax = plt.subplots(1, 5, figsize=(24, 4.8), constrained_layout=True)
 
@@ -245,40 +204,12 @@ for a, (data, title) in zip(ax, plots):
     a.set_xticks([])
     a.set_yticks([])
 
-plt.savefig("my_figure_2.png", dpi=300, bbox_inches="tight")
+plt.savefig(inspection_dir / "output_maps.png", dpi=300, bbox_inches="tight")
+plt.close(fig)
 
 
 # In[6]:
 
-
-fig, ax = plt.subplots(1, 3, figsize=(20, 10))
-
-im = ax[0].loglog(slope.ravel(), erosion_rate.ravel(), 'o', markersize=3)
-ax[0].set_title('Slope vs. Erosion rate')
-ax[0].set_xlabel('S')
-ax[0].set_ylabel('E')
-ax[0].axis('on')
-
-im = ax[1].loglog(slope.ravel(), deposition_rate.ravel(), 'o', markersize=3)
-ax[1].set_title('Slope vs. Deposition rate')
-ax[1].set_xlabel('S')
-ax[1].set_ylabel('D')
-ax[1].axis('on')
-
-#im = ax[2].loglog(slope.ravel(), net_change.ravel(), 'o', markersize=3)
-#ax[2].set_title('Slope vs. Net erosion')
-#ax[2].set_xlabel('S')
-#ax[2].set_ylabel('Enet')
-#ax[2].axis('on')
-
-ax[2].plot(slope.ravel(), net_change.ravel(), 'o', markersize=3)
-ax[2].set_yscale('symlog', linthresh=1e-6)  # adjust threshold
-ax[2].set_xscale('log')  # keep x in log if needed
-ax[2].set_title('Slope vs. Net erosion')
-ax[2].set_xlabel('S')
-ax[2].set_ylabel('Enet')
-
-plt.savefig("my_figure_3.png", dpi=300, bbox_inches="tight")
 
 x = slope.ravel()
 yE = erosion_rate.ravel()
@@ -294,6 +225,8 @@ mask = (
     np.isfinite(yN) #&
 #    (yD > 0)   # required for log-log plot
 )
+
+fig, ax = plt.subplots(1, 3, figsize=(20, 10))
 
 # --- Plot 0: Erosion ---
 ax[0].loglog(x[mask], yE[mask], 'o', markersize=3)
@@ -317,11 +250,10 @@ ax[2].set_title('Slope vs. Net erosion')
 ax[2].set_xlabel('S')
 ax[2].set_ylabel('Enet')
 
-#plt.show()
-plt.savefig("my_figure_4.png", dpi=300, bbox_inches="tight")
+plt.savefig(inspection_dir / "slope_response.png", dpi=300, bbox_inches="tight")
+plt.close(fig)
 
 
 # In[ ]:
-
 
 
