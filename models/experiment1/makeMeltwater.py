@@ -2,8 +2,6 @@ import numpy as np
 import yaml
 import xarray as xr 
 
-modelname = 'experiment1'
-
 topography = xr.open_dataarray(f"input/input_topography.nc").values
 
 with open(f"config.yaml", "r") as f:
@@ -16,15 +14,17 @@ dx = grid["dx"]
 dy = grid["dy"]
 Lx = grid["Lx"]
 Ly = grid["Ly"]
-nx = grid["nx"]
-ny = grid["ny"]
+nx = int(Lx/dx+1)
+ny = int(Ly/dy+1)
 
 # --- SURFACE MELTRATE ---
 smr = params_melt["smr"]
 
 # --- MAKE MELTWATER GRID ---
-my = int(15000/dx)
-mx = int(10000/dy)
+xvals = params_melt["moulin_position_x"]
+yvals = params_melt["moulin_position_y"]
+my = int(yvals[0]/dy)
+mx = int(xvals[0]/dx)
 moulin_melt = np.zeros_like(topography)
 smr_input = smr/(dx*dy) # m/s
 moulin_melt[my,mx] = smr_input
