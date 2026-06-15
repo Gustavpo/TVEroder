@@ -1,9 +1,11 @@
 __pycache__/
 *.pyc
 *.xml
+.pytest_cache/
 archives/
 diagnostics_figs/
 .*.swp
 .venv/
+models/_test_*/
 output/
 input/

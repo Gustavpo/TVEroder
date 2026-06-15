@@ -1,0 +1,119 @@
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+import xarray as xr
+import yaml
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+TEMPLATE_DIR = REPO_ROOT / "models" / "template"
+WIDE_CHANNEL_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "wide_channel"
+
+
+def run_command(args, cwd=REPO_ROOT):
+    return subprocess.run(
+        args,
+        cwd=cwd,
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+
+
+def copy_model_fixture(source_dir, model_name):
+    model_dir = REPO_ROOT / "models" / model_name
+    if model_dir.exists():
+        shutil.rmtree(model_dir)
+
+    def ignore_generated(dirname, names):
+        ignored = set()
+        if Path(dirname) == source_dir:
+            ignored.update({"input", "output"})
+            ignored.update(name for name in names if name.startswith("my_figure_"))
+        return ignored
+
+    shutil.copytree(source_dir, model_dir, ignore=ignore_generated)
+
+    config_path = model_dir / "config.yaml"
+    with config_path.open("r") as f:
+        config = yaml.safe_load(f)
+
+    config["numerics"]["diagnostics"] = False
+    config["numerics"]["print_all_time_steps"] = False
+
+    with config_path.open("w") as f:
+        yaml.safe_dump(config, f, sort_keys=False)
+
+    return model_dir
+
+
+def run_model_workflow(source_dir, model_name):
+    model_dir = copy_model_fixture(source_dir, model_name)
+    try:
+        run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
+        run_command([sys.executable, "makeMeltwater.py"], cwd=model_dir)
+        run_command([sys.executable, "runmodel.py", "--model", model_name])
+        yield model_dir, model_dir / "output" / "outputfile.nc"
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
+@pytest.fixture
+def template_output_path():
+    yield from run_model_workflow(TEMPLATE_DIR, "_test_smoke_template")
+
+
+@pytest.fixture
+def wide_channel_output_path():
+    yield from run_model_workflow(WIDE_CHANNEL_FIXTURE_DIR, "_test_wide_channel")
+
+
+def test_template_workflow_writes_expected_output(template_output_path):
+    _, template_output_path = template_output_path
+    assert template_output_path.exists()
+
+    ds = xr.open_dataset(template_output_path)
+    expected_variables = {
+        "erosion_rate",
+        "deposition_rate",
+        "net_change",
+        "erosion_depth",
+        "subglacial_discharge",
+        "slope",
+        "width",
+    }
+    assert expected_variables.issubset(ds.data_vars)
+
+    for variable in expected_variables:
+        assert ds[variable].dims == ("y", "x")
+        assert np.any(np.isfinite(ds[variable].values))
+
+
+def test_wide_channel_fixture_exercises_grid_redistribution(wide_channel_output_path):
+    model_dir, output_path = wide_channel_output_path
+    with (model_dir / "config.yaml").open("r") as f:
+        config = yaml.safe_load(f)
+
+    dx = config["grid"]["dx"]
+    ds = xr.open_dataset(output_path)
+
+    discharge = ds["subglacial_discharge"].values
+    width = ds["width"].values
+    net_change = ds["net_change"].values
+
+    active = discharge > 0
+    assert np.any(active)
+    assert np.nanmax(width[active]) > dx
+
+    spillover = (discharge == 0) & (net_change > 0)
+    assert np.any(spillover)
+    assert np.all(np.isfinite(net_change))
+    assert np.nanmax(net_change) > 0
+
+    positive_levels = np.unique(np.round(net_change[net_change > 0], 12))
+    assert len(positive_levels) > 1
