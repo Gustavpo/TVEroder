@@ -207,3 +207,32 @@ def test_width_limited_fixture_respects_wmax(width_limited_output_path):
     assert np.any(active)
     assert np.nanmax(width[active]) <= wmax
     assert np.isclose(np.nanmax(width[active]), wmax)
+
+
+def total_positive_net_change(output_path):
+    with xr.open_dataset(output_path) as ds:
+        net_change = ds["net_change"].values
+    return np.sum(net_change[net_change > 0])
+
+
+def test_sediment_cap_uses_configured_concentration_parameters():
+    for _, baseline_path in run_model_workflow(WIDE_CHANNEL_FIXTURE_DIR, "_test_cap_baseline"):
+        baseline_total = total_positive_net_change(baseline_path)
+
+    for _, lower_c_bar_path in run_model_workflow(
+        WIDE_CHANNEL_FIXTURE_DIR,
+        "_test_cap_lower_c_bar",
+        {"TunnelEroder": {"c_bar": 0.005}},
+    ):
+        lower_c_bar_total = total_positive_net_change(lower_c_bar_path)
+
+    for _, higher_l_conc_path in run_model_workflow(
+        WIDE_CHANNEL_FIXTURE_DIR,
+        "_test_cap_higher_l_conc",
+        {"TunnelEroder": {"L_conc": 2000.0}},
+    ):
+        higher_l_conc_total = total_positive_net_change(higher_l_conc_path)
+
+    assert baseline_total > 0
+    assert lower_c_bar_total < baseline_total
+    assert higher_l_conc_total < baseline_total
