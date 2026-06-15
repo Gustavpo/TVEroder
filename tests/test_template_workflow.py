@@ -12,6 +12,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_DIR = REPO_ROOT / "models" / "template"
 WIDE_CHANNEL_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "wide_channel"
+ZERO_DISCHARGE_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "zero_discharge"
 
 
 def run_command(args, cwd=REPO_ROOT):
@@ -75,6 +76,11 @@ def template_output_path():
 @pytest.fixture
 def wide_channel_output_path():
     yield from run_model_workflow(WIDE_CHANNEL_FIXTURE_DIR, "_test_wide_channel")
+
+
+@pytest.fixture
+def zero_discharge_output_path():
+    yield from run_model_workflow(ZERO_DISCHARGE_FIXTURE_DIR, "_test_zero_discharge")
 
 
 def test_template_workflow_writes_expected_output(template_output_path):
@@ -160,3 +166,21 @@ def test_wide_channel_fixture_exercises_grid_redistribution(wide_channel_output_
 
     positive_levels = np.unique(np.round(net_change[net_change > 0], 12))
     assert len(positive_levels) > 1
+
+
+def test_zero_discharge_fixture_is_non_eroding(zero_discharge_output_path):
+    _, output_path = zero_discharge_output_path
+    ds = xr.open_dataset(output_path)
+
+    zero_variables = {
+        "erosion_rate",
+        "deposition_rate",
+        "net_change",
+        "erosion_depth",
+        "subglacial_discharge",
+    }
+
+    for variable in zero_variables:
+        values = ds[variable].values
+        assert np.all(np.isfinite(values))
+        assert np.allclose(values, 0.0)
