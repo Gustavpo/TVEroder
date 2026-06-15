@@ -64,7 +64,7 @@ def getHydraulicHead(ice_thickness, topography, k):
     return phi, hhead    
 
 
-def make_plot(X_plot, Y_plot, plotname: str):
+def make_plot(X_plot, Y_plot, plotname: str, outdir):
     
     # Determine label names from the variable names passed into the function
     frame = inspect.currentframe().f_back
@@ -79,8 +79,6 @@ def make_plot(X_plot, Y_plot, plotname: str):
     else:
         x = X_plot.ravel()
 
-    # Make the folder if missing
-    outdir = "diagnostics_figs"
     os.makedirs(outdir, exist_ok=True)
 
     # Timestamp
@@ -103,7 +101,7 @@ def make_plot(X_plot, Y_plot, plotname: str):
 
 
 
-def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag, print_all_time_steps):
+def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
@@ -132,6 +130,7 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
         topo: topography grid [m]
         ice_thickness: ice thickness grid [m]
         diagnosticsFlag: plot diagnostics figures
+        diagnostics_dir: directory where diagnostics figures are written
 
     Returns:
         output: dictionary with output arrays
@@ -569,13 +568,15 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
 #                'width': width,
 #            }
             
-    if diagnosticsFlag == 1:
-        make_plot(slope_along_line, erosion_rate, 'slope_vs_E')
-        make_plot(slope_along_line, deposition_rate, 'slope_vs_D')
-        make_plot(slope_along_line, net_erosion, 'slope_vs_Enet')
-        make_plot(slope_along_line, final_erosion, 'slope_vs_Enet_grid')
-        make_plot(D15, erosion_rate, 'D15_vs_E')
-        make_plot(D15, deposition_rate, 'D15_vs_D')
+    if diagnosticsFlag:
+        if diagnostics_dir is None:
+            diagnostics_dir = "diagnostics_figs"
+        make_plot(slope_along_line, erosion_rate, 'slope_vs_E', diagnostics_dir)
+        make_plot(slope_along_line, deposition_rate, 'slope_vs_D', diagnostics_dir)
+        make_plot(slope_along_line, net_erosion, 'slope_vs_Enet', diagnostics_dir)
+        make_plot(slope_along_line, final_erosion, 'slope_vs_Enet_grid', diagnostics_dir)
+        make_plot(D15, erosion_rate, 'D15_vs_E', diagnostics_dir)
+        make_plot(D15, deposition_rate, 'D15_vs_D', diagnostics_dir)
 
 
 
@@ -591,4 +592,3 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
         }
         
     return output
-

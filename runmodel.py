@@ -69,7 +69,8 @@ flow_router_melt = params_melt["FlowRouter"]
 runtime  = numerics["runtime"]
 timestep = numerics["timestep"]
 
-DiagnosticsFlag = 1 #flag to print some figures for diagnostics 1 is True and 0 is False
+diagnostics_flag = numerics.get("diagnostics", False)
+diagnostics_dir = outputfolder / "diagnostics"
 
 # --- GET INITIAL HYDRAULIC POTENTIAL ---
 phi, hhead = getHydraulicHead(data['icethickness'], data['topography'], k)
@@ -87,7 +88,7 @@ output = TunnelEroder(runtime, timestep,
                       nx, ny, dx, dy, Lx, Ly, 
                       subglacial_water_flux, subglacial_discharge, data['topography'], data['icethickness'], 
                       flow_router_tunnel, 
-                      DiagnosticsFlag, print_all_time_steps)
+                      diagnostics_flag, print_all_time_steps, diagnostics_dir)
 
 if print_all_time_steps:
     time = np.arange(runtime) * timestep
