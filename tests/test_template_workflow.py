@@ -201,6 +201,53 @@ def test_runmodel_sh_no_inspect_overrides_config():
             shutil.rmtree(model_dir)
 
 
+def test_runmodel_sh_inspects_all_timestep_output():
+    model_name = "_test_inspect_template"
+    runtime = 2
+    model_dir = copy_model_fixture(
+        TEMPLATE_DIR,
+        model_name,
+        {
+            "numerics": {
+                "runtime": runtime,
+                "print_all_time_steps": True,
+                "diagnostics": False,
+                "inspect": True,
+            }
+        },
+    )
+    try:
+        run_command(
+            ["./runmodel.sh", "--model", model_name],
+            env={"PYTHON_BIN": sys.executable},
+        )
+
+        output_path = model_dir / "output" / "outputfile.nc"
+        assert output_path.exists()
+        with xr.open_dataset(output_path) as ds:
+            assert ds.sizes["time"] == runtime
+
+        inspection_dir = model_dir / "output" / "inspection"
+        expected_figures = {
+            "input_overview.png",
+            "output_maps.png",
+            "slope_response.png",
+        }
+        for figure in expected_figures:
+            assert (inspection_dir / figure).exists()
+
+        for figure in {
+            "my_figure_1.png",
+            "my_figure_2.png",
+            "my_figure_3.png",
+            "my_figure_4.png",
+        }:
+            assert not (model_dir / figure).exists()
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
 @pytest.mark.parametrize(
     ("print_all_time_steps", "expected_dims"),
     [
