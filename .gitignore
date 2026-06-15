@@ -4,3 +4,6 @@ __pycache__/
 archives/
 diagnostics_figs/
 .*.swp
+.venv/
+output/
+input/
