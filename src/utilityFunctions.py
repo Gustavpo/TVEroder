@@ -1,8 +1,10 @@
 import numpy as np
 
-def getTopography(nx, ny, Type, mean, stdev):
+def getTopography(nx, ny, Type, mean=None, stdev=None):
 
     if Type == 'gaussian':
+        if mean is None or stdev is None:
+            raise ValueError("Gaussian topography requires grid.mean and grid.stdev")
         np.random.seed(0)
         #topography = np.random.normal(1,0.5,size=(ny, nx))
         topography = np.random.normal(mean, stdev, size=(ny, nx))

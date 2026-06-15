@@ -15,8 +15,10 @@ TunnelEroder:
   rho_s: 2650 #sediment density
   f_cc: 0.07 #channel roughness
   k: 0.925
-  cbar: 0.01
+  c_bar: 0.01
   Wmax: 1000
+  L_conc: 1000.0
+  poro: 0.4
   FlowRouter: 'single'
 
 # Subglacial Meltwater
@@ -36,7 +38,7 @@ numerics:
   #timestep: 31557600
   timestep: 1
   #timestep: 1
-  print_all_time_stepss: false
+  print_all_time_steps: false
 
 # Filepaths
 paths:

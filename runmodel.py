@@ -54,8 +54,10 @@ D15_val = params_erosion["D15"]
 rho_s   = params_erosion["rho_s"]
 f_cc    = params_erosion["f_cc"]
 k       = params_erosion["k"]
-cbar    = params_erosion["cbar"]
+c_bar   = params_erosion["c_bar"]
 Wmax    = params_erosion["Wmax"]
+L_conc  = params_erosion["L_conc"]
+poro    = params_erosion["poro"]
 flow_router_tunnel = params_erosion["FlowRouter"]
 
 # --- MELTWATER PHYSICS ---
@@ -81,7 +83,7 @@ subglacial_water_flux, subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx,
 # --- RUN MODEL ---
 print_all_time_steps = numerics["print_all_time_steps"]
 output = TunnelEroder(runtime, timestep, 
-                      K1, K2, D15_val, rho_s, f_cc, cbar, Wmax / 2, phi, 
+                      K1, K2, D15_val, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, 
                       nx, ny, dx, dy, Lx, Ly, 
                       subglacial_water_flux, subglacial_discharge, data['topography'], data['icethickness'], 
                       flow_router_tunnel, 

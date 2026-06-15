@@ -103,7 +103,7 @@ def make_plot(X_plot, Y_plot, plotname: str):
 
 
 
-def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag, print_all_time_steps):
+def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag, print_all_time_steps):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
@@ -116,8 +116,10 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
         D15: 15th-percentile grain size distribution grid or scalar
         rho_s: sediment density [kg/m^3]
         f_cc: channel roughness parameter
-        cbar: volumetric suspended sediment concentration
-        Wmax_half: maximum half width of channel
+        c_bar: volumetric suspended sediment concentration
+        Wmax: maximum channel width
+        L_conc: concentration adjustment length scale
+        poro: sediment porosity
         phi: hydraulic potential [Pa]
         nx: number of points in x axis
         ny: number of points in y axis
@@ -140,15 +142,13 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
 
     ########## defining constants ##########
     mu_water = 1.79*1e-6 #kinematic viscosity of water m2 s-1
-    #c_bar = 1500/(2650*1000) # mass fraction
-    c_bar = cbar
     m = 0.05
     rho_water = 1000
     g = 9.81
     k = 0.925
     rho_ice = 920
     #half_width_limit = 300/2 # limit to the possible width of a tunnel valley
-    half_width_limit = Wmax_half
+    half_width_limit = Wmax / 2.0
     min_slope = 1e-4
  
     erosion_rate = np.zeros_like(topo)
@@ -299,9 +299,7 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
         theta_c = ss_c / ((rho_s - rho_water) * g * D15)
         
         theta_max = 1000.0   # 1-10
-        L_conc = 1000.0
         eta = 1.0
-        porosity = 0.4
 
         erosion_rate = K1 * v_s * np.minimum(np.maximum(theta - theta_c, 0.0), theta_max)**(3.0 / 2.0)
         erosion_rate[~discharge_mask] = 0.0
@@ -332,7 +330,7 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
 
         final_erosion = np.zeros_like(topo)
 
-        net_erosion = np.minimum(erosion_rate - deposition_rate, subglacial_discharge * c_bar / (eta * half_width * 2 * L_conc * (1 - porosity)))
+        net_erosion = np.minimum(erosion_rate - deposition_rate, subglacial_discharge * c_bar / (eta * half_width * 2 * L_conc * (1 - poro)))
         net_erosion[~np.isfinite(net_erosion)] = 0.0
         #net_erosion = erosion_rate - deposition_rate # No cap
 
@@ -400,7 +398,7 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
 
             # Your erosion formula
             # NOTE: I don't understand why we are using the cumulative discharge of the neightboring cells. Should keep only flow from cell in use
-            #net_erosion = np.minimum(erosion_rate - deposition_rate, discharge_across_section_values * c_bar / (eta * half_width * 2 * L_conc * (1 - porosity)))
+            #net_erosion = np.minimum(erosion_rate - deposition_rate, discharge_across_section_values * c_bar / (eta * half_width * 2 * L_conc * (1 - poro)))
             #net_erosion = erosion_rate - deposition_rate # No cap
             
             net_erosion_wide = net_erosion.ravel()[wide_idx]  # (Nw,)
@@ -593,5 +591,4 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, cbar, Wmax_half, p
         }
         
     return output
-
 
