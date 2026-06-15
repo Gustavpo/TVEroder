@@ -7,5 +7,8 @@ diagnostics_figs/
 .*.swp
 .venv/
 models/_test_*/
-output/
-input/
+models/*/input/
+models/*/output/
+models/*/my_figure_*.png
+integration_notes/
+codex.info
