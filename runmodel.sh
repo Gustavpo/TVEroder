@@ -2,10 +2,30 @@
 
 set -e  # stop on error
 
-MODEL="$1"
+usage() {
+    echo "Usage: $0 <model_name>"
+    echo "   or: $0 --model <model_name>"
+}
+
+if [ "$1" = "--model" ]; then
+    MODEL="$2"
+    if [ -n "$3" ]; then
+        usage
+        exit 1
+    fi
+elif [ "${1#--}" != "$1" ]; then
+    usage
+    exit 1
+else
+    MODEL="$1"
+    if [ -n "$2" ]; then
+        usage
+        exit 1
+    fi
+fi
 
 if [ -z "$MODEL" ]; then
-    echo "Usage: $0 <model_name>"
+    usage
     exit 1
 fi
 
