@@ -11,6 +11,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_DIR = REPO_ROOT / "models" / "template"
+FIXTURE_MODELS_DIR = REPO_ROOT / "tests" / "fixtures" / "models"
 WIDE_CHANNEL_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "wide_channel"
 ZERO_DISCHARGE_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "zero_discharge"
 WIDTH_LIMITED_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "width_limited"
@@ -87,6 +88,67 @@ def zero_discharge_output_path():
 @pytest.fixture
 def width_limited_output_path():
     yield from run_model_workflow(WIDTH_LIMITED_FIXTURE_DIR, "_test_width_limited")
+
+
+def get_nested(config, path):
+    value = config
+    for key in path:
+        value = value[key]
+    return value
+
+
+def test_model_configs_match_required_contract():
+    required_paths = {
+        ("grid", "dx"),
+        ("grid", "dy"),
+        ("grid", "Lx"),
+        ("grid", "Ly"),
+        ("grid", "topo_type"),
+        ("TunnelEroder", "K1"),
+        ("TunnelEroder", "K2"),
+        ("TunnelEroder", "D15"),
+        ("TunnelEroder", "rho_s"),
+        ("TunnelEroder", "f_cc"),
+        ("TunnelEroder", "k"),
+        ("TunnelEroder", "c_bar"),
+        ("TunnelEroder", "Wmax"),
+        ("TunnelEroder", "L_conc"),
+        ("TunnelEroder", "poro"),
+        ("TunnelEroder", "FlowRouter"),
+        ("meltwater", "bmr"),
+        ("meltwater", "smr"),
+        ("meltwater", "FlowRouter"),
+        ("numerics", "runtime"),
+        ("numerics", "timestep"),
+        ("numerics", "print_all_time_steps"),
+        ("numerics", "diagnostics"),
+        ("numerics", "inspect"),
+        ("paths", "input_discharge"),
+        ("paths", "input_topography"),
+        ("paths", "input_icethickness"),
+        ("paths", "input_bmeltrate"),
+        ("paths", "Input_smeltrate"),
+        ("paths", "input_D15"),
+        ("paths", "output_folder"),
+    }
+    config_paths = [TEMPLATE_DIR / "config.yaml"]
+    config_paths.extend(sorted(FIXTURE_MODELS_DIR.glob("*/config.yaml")))
+
+    for config_path in config_paths:
+        with config_path.open("r") as f:
+            config = yaml.safe_load(f)
+
+        missing = []
+        for path in required_paths:
+            try:
+                get_nested(config, path)
+            except KeyError:
+                missing.append(".".join(path))
+        assert not missing, f"{config_path} missing required keys: {missing}"
+
+        if config["grid"]["topo_type"] == "gaussian":
+            assert "mean" in config["grid"]
+            assert "stdev" in config["grid"]
 
 
 def test_template_workflow_writes_expected_output(template_output_path):
