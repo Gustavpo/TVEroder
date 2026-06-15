@@ -38,6 +38,14 @@ The script also accepts the same model flag used by the Python entry points:
 ./runmodel.sh --model template
 ```
 
+If `numerics.inspect` is set to `true` in the model config, the script runs
+the model's `inspectModel.py` after the model completes. To skip inspection for
+a single run, use:
+
+```bash
+./runmodel.sh --model template --no-inspect
+```
+
 The equivalent manual steps are:
 
 ```bash

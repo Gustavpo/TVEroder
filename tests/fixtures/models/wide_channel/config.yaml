@@ -37,6 +37,7 @@ numerics:
   timestep: 1
   print_all_time_steps: false
   diagnostics: false
+  inspect: false
 
 # Filepaths
 paths:

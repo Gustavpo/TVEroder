@@ -24,7 +24,7 @@ def run_command(args, cwd=REPO_ROOT):
     )
 
 
-def copy_model_fixture(source_dir, model_name):
+def copy_model_fixture(source_dir, model_name, config_overrides=None):
     model_dir = REPO_ROOT / "models" / model_name
     if model_dir.exists():
         shutil.rmtree(model_dir)
@@ -44,6 +44,10 @@ def copy_model_fixture(source_dir, model_name):
 
     config["numerics"]["diagnostics"] = False
     config["numerics"]["print_all_time_steps"] = False
+    config["numerics"]["inspect"] = False
+    if config_overrides:
+        for section, values in config_overrides.items():
+            config.setdefault(section, {}).update(values)
 
     with config_path.open("w") as f:
         yaml.safe_dump(config, f, sort_keys=False)
@@ -51,8 +55,8 @@ def copy_model_fixture(source_dir, model_name):
     return model_dir
 
 
-def run_model_workflow(source_dir, model_name):
-    model_dir = copy_model_fixture(source_dir, model_name)
+def run_model_workflow(source_dir, model_name, config_overrides=None):
+    model_dir = copy_model_fixture(source_dir, model_name, config_overrides)
     try:
         run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
         run_command([sys.executable, "makeMeltwater.py"], cwd=model_dir)
@@ -92,6 +96,45 @@ def test_template_workflow_writes_expected_output(template_output_path):
     for variable in expected_variables:
         assert ds[variable].dims == ("y", "x")
         assert np.any(np.isfinite(ds[variable].values))
+
+
+@pytest.mark.parametrize(
+    ("print_all_time_steps", "expected_dims"),
+    [
+        (False, ("y", "x")),
+        (True, ("time", "y", "x")),
+    ],
+)
+def test_template_output_shapes(print_all_time_steps, expected_dims):
+    runtime = 2
+    output = run_model_workflow(
+        TEMPLATE_DIR,
+        f"_test_output_shape_{str(print_all_time_steps).lower()}",
+        {
+            "numerics": {
+                "print_all_time_steps": print_all_time_steps,
+                "runtime": runtime,
+            }
+        },
+    )
+
+    for _, output_path in output:
+        ds = xr.open_dataset(output_path)
+        expected_variables = {
+            "erosion_rate",
+            "deposition_rate",
+            "net_change",
+            "erosion_depth",
+            "subglacial_discharge",
+            "slope",
+            "width",
+        }
+
+        for variable in expected_variables:
+            assert ds[variable].dims == expected_dims
+
+        if print_all_time_steps:
+            assert ds.sizes["time"] == runtime
 
 
 def test_wide_channel_fixture_exercises_grid_redistribution(wide_channel_output_path):

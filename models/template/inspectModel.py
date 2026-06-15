@@ -26,6 +26,13 @@ from TVEroder import getSubglacialMeltwater, getHydraulicHead
 # In[2]:
 
 
+def get_plot_array(dataset, variable, time_index=-1):
+    data = dataset[variable]
+    if "time" in data.dims:
+        data = data.isel(time=time_index)
+    return data.values
+
+
 with open(f"config.yaml", "r") as f:
     config = yaml.safe_load(f)
 
@@ -165,13 +172,15 @@ plt.savefig("my_figure_1.png", dpi=300, bbox_inches="tight")
 
 
 output = xr.open_dataset('output/outputfile.nc')
-erosion_rate           = output["erosion_rate"].values
-deposition_rate        = output["deposition_rate"].values
-net_change             = output["net_change"].values
-erosion_depth          = output["erosion_depth"].values
-subglacial_discharge   = output["subglacial_discharge"].values
-slope                  = output["slope"].values
-width                  = output["width"].values
+if "time" in output.dims:
+    print(f"Inspecting final output timestep: {output.sizes['time'] - 1}")
+erosion_rate           = get_plot_array(output, "erosion_rate")
+deposition_rate        = get_plot_array(output, "deposition_rate")
+net_change             = get_plot_array(output, "net_change")
+erosion_depth          = get_plot_array(output, "erosion_depth")
+subglacial_discharge   = get_plot_array(output, "subglacial_discharge")
+slope                  = get_plot_array(output, "slope")
+width                  = get_plot_array(output, "width")
 
 
 # In[7]:
@@ -313,7 +322,6 @@ plt.savefig("my_figure_4.png", dpi=300, bbox_inches="tight")
 
 
 # In[ ]:
-
 
 
 
