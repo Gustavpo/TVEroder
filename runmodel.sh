@@ -2,8 +2,6 @@
 
 set -e  # stop on error
 
-PYTHON_BIN="${PYTHON_BIN:-python3}"
-
 usage() {
     echo "Usage: $0 <model_name>"
     echo "   or: $0 --model <model_name>"
@@ -49,6 +47,10 @@ fi
 
 BASE_DIR="$(pwd)"
 MODEL_DIR="$BASE_DIR/models/$MODEL"
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+if [ "${PYTHON_BIN#/}" = "$PYTHON_BIN" ] && [ "${PYTHON_BIN#*/*}" != "$PYTHON_BIN" ]; then
+    PYTHON_BIN="$BASE_DIR/$PYTHON_BIN"
+fi
 
 if [ "$NO_INSPECT" = true ]; then
     INSPECT=false
