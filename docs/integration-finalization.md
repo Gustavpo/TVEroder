@@ -1,0 +1,44 @@
+# Integration Finalization
+
+Created: 2026-06-19 10:35:11 CEST
+
+## Status
+
+The integration branch is now `integration`. The previous
+`origin/integration-analysis` branch remains on the remote temporarily.
+
+The integration comparison work is complete. The current branch is the
+authoritative integration result, and future work should proceed from this
+branch without further reference to `GJO_improvements`.
+
+## Resolved Decisions
+
+- `integration` is the authoritative branch for the integrated codebase.
+- No further changes will be imported from `GJO_improvements`.
+- GJO parameter defaults are intentionally excluded.
+- GJO `.gitignore` additions are intentionally excluded.
+- The current `src/TVEroder.py` physics implementation is authoritative.
+- `Wmax` in config means full maximum channel width.
+- `poro` is the chosen config key for sediment porosity.
+- `.codex/` remains local and untracked.
+- Generated model artifacts remain ignored and untracked.
+
+## Remaining Finalization Work
+
+- Decide whether to remove, migrate, or replace
+  `models/experiment1/inspectModel.ipynb`.
+- Confirm model-local `makeMeltwater.py` scripts are intentionally
+  model-specific entry points.
+- Clean clearly dead legacy/commented blocks in `src/TVEroder.py` without
+  changing model behavior.
+- Add or confirm lightweight config coverage for `models/experiment1`.
+- Re-run final validation before starting broader refactoring.
+
+## Deferred Refactoring
+
+The following items should be handled after the integration branch is finalized:
+
+- Refactor duplicated meltwater generation logic into reusable APIs if it
+  remains useful across models.
+- Consider deeper cleanup of `src/TVEroder.py` once behavior is locked by tests.
+- Add CI configuration once test commands and runtime expectations are stable.
