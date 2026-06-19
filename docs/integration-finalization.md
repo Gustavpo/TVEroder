@@ -25,11 +25,12 @@ branch without further reference to `GJO_improvements`.
 - `models/experiment1/inspectModel.ipynb` was removed from the tracked branch
   because it was a legacy, unaudited interactive notebook with embedded output.
   If needed, it can be recovered from Git history and migrated into a script.
+- Model-local `makeMeltwater.py` scripts are acceptable for the finalized
+  integration branch and are intentionally treated as model-specific entry
+  points for now.
 
 ## Remaining Finalization Work
 
-- Confirm model-local `makeMeltwater.py` scripts are intentionally
-  model-specific entry points.
 - Clean clearly dead legacy/commented blocks in `src/TVEroder.py` without
   changing model behavior.
 - Add or confirm lightweight config coverage for `models/experiment1`.

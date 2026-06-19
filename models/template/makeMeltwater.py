@@ -2,8 +2,6 @@ import numpy as np
 import yaml
 import xarray as xr 
 
-#modelname = 'test'
-
 topography = xr.open_dataarray(f"input/input_topography.nc").values
 
 with open(f"config.yaml", "r") as f:
