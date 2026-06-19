@@ -31,10 +31,12 @@ branch without further reference to `GJO_improvements`.
 - Clearly dead legacy/commented blocks were removed from `src/TVEroder.py`
   without changing model behavior. Deeper physics/code restructuring remains
   deferred.
+- `models/experiment1/config.yaml` is covered by the lightweight config
+  contract test. The full `experiment1` model is still excluded from pytest
+  workflow runs because it is a real model experiment.
 
 ## Remaining Finalization Work
 
-- Add or confirm lightweight config coverage for `models/experiment1`.
 - Re-run final validation before starting broader refactoring.
 
 ## Deferred Refactoring

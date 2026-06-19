@@ -12,6 +12,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_DIR = REPO_ROOT / "models" / "template"
+EXPERIMENT1_DIR = REPO_ROOT / "models" / "experiment1"
 FIXTURE_MODELS_DIR = REPO_ROOT / "tests" / "fixtures" / "models"
 WIDE_CHANNEL_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "wide_channel"
 ZERO_DISCHARGE_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "zero_discharge"
@@ -136,7 +137,10 @@ def test_model_configs_match_required_contract():
         ("paths", "input_D15"),
         ("paths", "output_folder"),
     }
-    config_paths = [TEMPLATE_DIR / "config.yaml"]
+    config_paths = [
+        TEMPLATE_DIR / "config.yaml",
+        EXPERIMENT1_DIR / "config.yaml",
+    ]
     config_paths.extend(sorted(FIXTURE_MODELS_DIR.glob("*/config.yaml")))
 
     for config_path in config_paths:
