@@ -1,2 +1,14 @@
 __pycache__/
 *.pyc
+*.xml
+.pytest_cache/
+archives/
+diagnostics_figs/
+.*.swp
+.venv/
+models/_test_*/
+models/*/input/
+models/*/output/
+models/*/my_figure_*.png
+integration_notes/
+codex.info

@@ -1,0 +1,7 @@
+numpy
+xarray
+PyYAML
+fastscapelib
+matplotlib
+netCDF4
+cmcrameri
