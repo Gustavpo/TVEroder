@@ -1,15 +1,16 @@
 # Integration Finalization
 
 Created: 2026-06-19 10:35:11 CEST
+Completed: 2026-06-19 10:57:51 CEST
 
 ## Status
 
 The integration branch is now `integration`. The previous
 `origin/integration-analysis` branch remains on the remote temporarily.
 
-The integration comparison work is complete. The current branch is the
-authoritative integration result, and future work should proceed from this
-branch without further reference to `GJO_improvements`.
+Integration finalization is complete. The current branch is the authoritative
+integration result, and future work should proceed from this branch without
+further reference to `GJO_improvements`.
 
 ## Resolved Decisions
 
@@ -34,10 +35,7 @@ branch without further reference to `GJO_improvements`.
 - `models/experiment1/config.yaml` is covered by the lightweight config
   contract test. The full `experiment1` model is still excluded from pytest
   workflow runs because it is a real model experiment.
-
-## Remaining Finalization Work
-
-- Re-run final validation before starting broader refactoring.
+- Final validation passed before broader refactoring work.
 
 ## Deferred Refactoring
 
