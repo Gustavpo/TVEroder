@@ -146,14 +146,11 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
     g = 9.81
     k = 0.925
     rho_ice = 920
-    #half_width_limit = 300/2 # limit to the possible width of a tunnel valley
     half_width_limit = Wmax / 2.0
     min_slope = 1e-4
  
     erosion_rate = np.zeros_like(topo)
     deposition_rate = np.zeros_like(topo)
-
-
 
     if print_all_time_steps:
         erosion_rate_out = np.zeros((runtime, ny, nx))
@@ -164,10 +161,7 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
         slope_out = np.zeros((runtime, ny, nx))
         width_out = np.zeros((runtime, ny, nx))
 
-    #num = 0
-    #print('Starting time loop...', runtime)
     print(f"Starting time loop... {runtime} steps (with dt = {timestep} s)")
-    #while num < runtime:            
     last_printed = -1
     for num in range(runtime):
         
@@ -219,34 +213,6 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
         slope_along_line[slope_along_line<min_slope]=min_slope
 
 
-        ########## calculating depth hp, velocity up and tunnel width ##########
-        #R = rho_s/rho_ice-1
-        #v_s = R*g*D15**2/(18*mu_water+np.sqrt(0.75*R*g*D15**3))
-        #Re = v_s/np.sqrt(R*g*D15)
-        #hp = 85.1*D15*np.sqrt(Re/slope_along_line)
-        #up = np.sqrt(8*g*hp*slope_along_line/f_cc)
-        #width = subglacial_discharge/(up*hp)
-        #half_width = width/2
-        #half_width[half_width>=half_width_limit] = half_width_limit
-        #x_tunnelside1 = -unit_dir_vec_y*half_width+grid_x
-        #y_tunnelside1 = unit_dir_vec_x*half_width+grid_y
-        #x_tunnelside2 = unit_dir_vec_y*half_width+grid_x
-        #y_tunnelside2 = -unit_dir_vec_x*half_width+grid_y
-
-        ########## calculating the net erosion at each tunnel valley cell ##########    
-        #ss = 1/8*f_cc*rho_water*up**2
-        #ss_c = m*D15*g*(rho_s-rho_water) #+yield_strength
-        #theta = ss/((rho_s-rho_water)*g*D15)
-        #theta_c = ss_c/((rho_s-rho_water)*g*D15)
-        #theta_max = 1000 # 1-10
-        #L_conc = 1000
-        #eta = 1
-        #porosity = 0.4
-
-        #erosion_rate = K1 * v_s * np.minimum(np.maximum((theta-theta_c),0),theta_max)**(3/2)
-        #deposition_rate = K2 * v_s * c_bar * (g*(rho_s-rho_water)*D15/ss)
-
-        # Wed Apr  1 11:27:27 AM CEST 2026 DOHCC Updated script 
         ########## calculating depth hp, velocity up and tunnel width ##########
 
         R = rho_s / rho_water - 1.0
@@ -307,17 +273,12 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
         deposition_rate = K2 * v_s * c_bar * np.sqrt(g * (rho_s - rho_water) * D15 / ss)
         deposition_rate[~discharge_mask] = 0.0
 
-        # If you intended the Walder/Fowler-style form instead, use:
-        #net_erosion_rate = erosion_rate - deposition_rate
-
         erosion_rate[np.isnan(erosion_rate)] = 0
         erosion_rate[np.isinf(erosion_rate)] = 0
         deposition_rate[np.isnan(deposition_rate)] = 0
         deposition_rate[np.isinf(deposition_rate)] = 0
 
         # 2) Number of samples across each transect (inclusive endpoints)
-        #num_points = int(np.ceil((2 * half_width_limit) / dx)) + 1
-        #num_points = max(num_points, 2)+100
         num_points = max(3, int(np.ceil(width_max / min(dx, dy))) + 1) # that's enough
 
         # 3) Initialize output and mask
@@ -331,7 +292,6 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
 
         net_erosion = np.minimum(erosion_rate - deposition_rate, subglacial_discharge * c_bar / (eta * half_width * 2 * L_conc * (1 - poro)))
         net_erosion[~np.isfinite(net_erosion)] = 0.0
-        #net_erosion = erosion_rate - deposition_rate # No cap
 
         if np.any(wide_mask):
             # Flatten for vectorization
@@ -364,12 +324,6 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
             j = np.clip(j, 0, nx - 1)
             i = np.clip(i, 0, ny - 1)
 
-            # TODO: Remove later
-            # Check
-            #for n in range(min(5, Nw)):
-            #    touched = np.unique(np.column_stack((i[n], j[n])), axis=0)
-            #    print(f"transect {n}: unique touched cells = {len(touched)}")
-
             # Gather values for all sample points
             vals = subglacial_discharge[i, j]  # (Nw, P)
 
@@ -395,11 +349,6 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
             out_flat[wide_idx] = discharge_wide
             discharge_across_section_values = out_flat.reshape(ny, nx)
 
-            # Your erosion formula
-            # NOTE: I don't understand why we are using the cumulative discharge of the neightboring cells. Should keep only flow from cell in use
-            #net_erosion = np.minimum(erosion_rate - deposition_rate, discharge_across_section_values * c_bar / (eta * half_width * 2 * L_conc * (1 - poro)))
-            #net_erosion = erosion_rate - deposition_rate # No cap
-            
             net_erosion_wide = net_erosion.ravel()[wide_idx]  # (Nw,)
 
             # === WIDE CELLS: distribute each transect’s erosion to intersected cells, then take MAX across transects ===
@@ -412,7 +361,6 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
             flat_idx_samples = (i * nx + j).ravel().astype(np.int64)            # (Nw*P,)
 
             # Contribution per sample point, normalized so per-transect sum == net_erosion_wide[n]
-            #contrib_p = net_erosion_wide[tran_ids] * (weights_full.ravel() / weight_sum[tran_ids])  # (Nw*P,)
             contrib_p = net_erosion_wide[tran_ids] * np.minimum(weights_full.ravel(), 1.0)
 
             # --- Aggregate per (cell, transect): sum all samples from same transect hitting the same cell ---
@@ -426,15 +374,8 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
             start[1:] = (f_sorted[1:] != f_sorted[:-1]) | (t_sorted[1:] != t_sorted[:-1])
 
             idx_starts = np.flatnonzero(start)
-            # idx_ends is not used; you can drop it if you like:
-            # idx_ends = np.r_[idx_starts[1:], f_sorted.size]
 
             pair_sum  = np.add.reduceat(c_sorted, idx_starts)  # (Ngroups,)
-            # TODO: Remove later
-            # Check
-            #print("pair_sum min/max:", np.nanmin(pair_sum), np.nanmax(pair_sum))
-            #print("positive pair_sum:", np.sum(pair_sum > 0))
-            #print("negative pair_sum:", np.sum(pair_sum < 0))
             pair_flat = f_sorted[idx_starts]                   # (Ngroups,)
 
             neighbor_erosion_max_flat = np.zeros(ny * nx, dtype=pair_sum.dtype)
@@ -468,72 +409,21 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
         # clean any bad values
         final_erosion[~np.isfinite(final_erosion)] = 0.0
 
-        # TODO: Remove later
-        # Check
-        #print("check final==neighbor:", np.array_equal(final_erosion, neighbor_erosion_max))
-        #print("nonzero final after combine:", np.sum(final_erosion != 0))
-        #print("nonzero neighbor after combine:", np.sum(neighbor_erosion_max != 0))
-        #print("max abs diff:", np.max(np.abs(final_erosion - np.maximum(np.where(narrow_mask, narrow_scaled, 0), neighbor_erosion_max))))
-        #print("final min/max:", np.nanmin(final_erosion), np.nanmax(final_erosion))
-        #print("narrow nonzero:", np.sum(narrow_scaled != 0))
-        #print("NaNs in net_erosion:", np.sum(~np.isfinite(net_erosion)))
-        #print("NaNs in narrow_scaled:", np.sum(~np.isfinite(narrow_scaled)))
-        #print("NaNs in neighbor_erosion_max:", np.sum(~np.isfinite(neighbor_erosion_max)))
-        #print("NaNs in final_erosion:", np.sum(~np.isfinite(final_erosion)))
-        #print("positive neighbor_erosion_max:", np.sum(neighbor_erosion_max > 0))
-        #print("positive final_erosion:", np.sum(final_erosion > 0))
-       # print("wide cells:", np.sum(wide_mask))
-       # print("nonzero net_erosion:", np.sum(net_erosion > 0))
-       # print("nonzero final_erosion:", np.sum(final_erosion > 0))
-
-        #final_erosion = np.maximum(neighbor_erosion_max, narrow_scaled) # ORIG
         final_erosion[np.isnan(final_erosion)]=0
 
         if num == 0:
             erosion_depth = np.zeros_like(grid_x, dtype=float)
         dz = final_erosion * timestep
         erosion_depth += dz
-        #erosion_depth += final_erosion*timestep
 
-        #topo_ero = topo-erosion_depth 
-        #topo_ero[topo_ero>topo]=topo[topo_ero>topo]
-        #phi = rho_water*g*(topo_ero) + k*rho_ice*g*ice_thickness
         topo = topo - dz
         phi = rho_water*g*topo + k*rho_ice*g*ice_thickness
-
-        #num += 1
-
-        #progress = int(100 * (num + 1) / runtime)
-        #if progress in [25, 50, 75, 100]:
-        #    print(f"Progress: {progress} %")
-
 
         progress = int(100 * (num + 1) / runtime)
 
         if progress // 25 > last_printed:
             last_printed = progress // 25
             print(f"Progress: {last_printed * 25} %")
-        #if num == int(runtime/4):
-        #    percent = 25
-        #    print(f'Progress: {percent} %')
-        #elif num == int(runtime/2):
-        #    percent = 50
-        #    print(f'Progress: {percent} %')
-        #elif num == int(runtime/2)+int(runtime/4):
-        #    percent = 75
-        #    print(f'Progress: {percent} %')
-        #elif num == runtime - 1:
-        #    print('Model run finished! Writing output files...')
-    
-
-        #print("Non-zero net_erosion cells:", np.sum(net_erosion > 0))
-        #print("Non-zero final_erosion cells:", np.sum(final_erosion > 0))
-       # print("wide cells:", np.sum(wide_mask))
-       # print("nonzero net_erosion:", np.sum(net_erosion != 0))
-       # print("nonzero neighbor_erosion_max:", np.sum(neighbor_erosion_max != 0))
-       # print("nonzero final_erosion:", np.sum(final_erosion != 0))
-       # print("min/max net_erosion:", np.nanmin(net_erosion), np.nanmax(net_erosion))
-       # print("min/max neighbor_erosion_max:", np.nanmin(neighbor_erosion_max), np.nanmax(neighbor_erosion_max))
 
         if print_all_time_steps:
             erosion_rate_out[num, :, :] = erosion_rate
@@ -556,18 +446,6 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
                     "width": width,
                 }
 
-#        if num == runtime:
-#            output = {
-#                'erosion_rate': erosion_rate,
-#                'deposition_rate': deposition_rate,
-#                #'net_change': net_erosion, 
-#                'net_change': final_erosion, 
-#                'erosion_depth': erosion_depth, 
-#                'subglacial_discharge': subglacial_discharge, 
-#                'slope': slope_along_line,
-#                'width': width,
-#            }
-            
     if diagnosticsFlag:
         if diagnostics_dir is None:
             diagnostics_dir = "diagnostics_figs"

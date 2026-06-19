@@ -28,11 +28,12 @@ branch without further reference to `GJO_improvements`.
 - Model-local `makeMeltwater.py` scripts are acceptable for the finalized
   integration branch and are intentionally treated as model-specific entry
   points for now.
+- Clearly dead legacy/commented blocks were removed from `src/TVEroder.py`
+  without changing model behavior. Deeper physics/code restructuring remains
+  deferred.
 
 ## Remaining Finalization Work
 
-- Clean clearly dead legacy/commented blocks in `src/TVEroder.py` without
-  changing model behavior.
 - Add or confirm lightweight config coverage for `models/experiment1`.
 - Re-run final validation before starting broader refactoring.
 
