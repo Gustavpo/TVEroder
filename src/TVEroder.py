@@ -165,8 +165,83 @@ def rasterize_segment_overlap_weights(x1, y1, x2, y2, nx, ny, dx, dy, x0, y0):
     return flat_unique, np.minimum(weight_sum, 1.0)
 
 
+def get_primary_downstream_path_direction(receivers, receiver_weights, nx, ny, dx, dy, downstream_cells):
+    """Return a smoothed downstream direction by following primary receivers."""
+    n_nodes = nx * ny
+    idx = np.arange(n_nodes)
+    row = idx // nx
+    col = idx % nx
 
-def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None):
+    primary_receiver = receivers[idx, np.argmax(receiver_weights, axis=1)].astype(np.int64)
+    current = idx.copy()
+    for _ in range(max(1, downstream_cells)):
+        next_node = primary_receiver[current]
+        current = np.where(next_node == current, current, next_node)
+
+    target_row = current // nx
+    target_col = current % nx
+    vx = (target_col - col) * dx
+    vy = (target_row - row) * dy
+    length = np.hypot(vx, vy)
+
+    ux = np.zeros(n_nodes, dtype=float)
+    uy = np.zeros(n_nodes, dtype=float)
+    valid = length > 0
+    ux[valid] = vx[valid] / length[valid]
+    uy[valid] = vy[valid] / length[valid]
+
+    return ux.reshape((ny, nx)), uy.reshape((ny, nx)), valid.reshape((ny, nx))
+
+
+def get_channel_orientation_vectors(
+    method,
+    downstream_cells,
+    hh_dx,
+    hh_dy,
+    receivers,
+    receiver_weights,
+    nx,
+    ny,
+    dx,
+    dy,
+    fallback_x,
+    fallback_y,
+):
+    """Return flow-direction vectors used only for channel-width orientation."""
+    path_x, path_y, path_valid = get_primary_downstream_path_direction(
+        receivers, receiver_weights, nx, ny, dx, dy, downstream_cells
+    )
+
+    if method == "routing_path":
+        orientation_x = np.where(path_valid, path_x, fallback_x)
+        orientation_y = np.where(path_valid, path_y, fallback_y)
+    elif method == "hydraulic_gradient":
+        gradient_x = -hh_dx
+        gradient_y = -hh_dy
+        gradient_length = np.hypot(gradient_x, gradient_y)
+        gradient_valid = gradient_length > 0
+        gradient_unit_x = np.zeros_like(gradient_x, dtype=float)
+        gradient_unit_y = np.zeros_like(gradient_y, dtype=float)
+        gradient_unit_x[gradient_valid] = gradient_x[gradient_valid] / gradient_length[gradient_valid]
+        gradient_unit_y[gradient_valid] = gradient_y[gradient_valid] / gradient_length[gradient_valid]
+        orientation_x = np.where(gradient_valid, gradient_unit_x, path_x)
+        orientation_y = np.where(gradient_valid, gradient_unit_y, path_y)
+        fallback_mask = ~(gradient_valid | path_valid)
+        orientation_x = np.where(fallback_mask, fallback_x, orientation_x)
+        orientation_y = np.where(fallback_mask, fallback_y, orientation_y)
+    else:
+        raise ValueError("channel_orientation must be 'hydraulic_gradient' or 'routing_path'")
+
+    length = np.hypot(orientation_x, orientation_y)
+    valid = length > 0
+    orientation_x = np.where(valid, orientation_x / length, fallback_x)
+    orientation_y = np.where(valid, orientation_y / length, fallback_y)
+
+    return orientation_x, orientation_y
+
+
+
+def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
@@ -194,6 +269,8 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         subglacial_discharge: subglacial water discharge [m^3/s]
         topo: topography grid [m]
         ice_thickness: ice thickness grid [m]
+        channel_orientation: method for orienting channel-width transects
+        orientation_downstream_cells: downstream receiver cells used for fallback/path orientation
         diagnosticsFlag: plot diagnostics figures
         diagnostics_dir: directory where diagnostics figures are written
 
@@ -277,6 +354,21 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         slope_along_line = np.abs(hh_dx*unit_dir_vec_x+hh_dy*unit_dir_vec_y)
         slope_along_line[slope_along_line<min_slope]=min_slope
 
+        channel_dir_vec_x, channel_dir_vec_y = get_channel_orientation_vectors(
+            channel_orientation,
+            orientation_downstream_cells,
+            hh_dx,
+            hh_dy,
+            rec,
+            w,
+            nx,
+            ny,
+            dx,
+            dy,
+            unit_dir_vec_x,
+            unit_dir_vec_y,
+        )
+
 
         ########## calculating depth hp, velocity up and tunnel width ##########
 
@@ -313,10 +405,10 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
 
         half_width = width / 2.0
 
-        x_tunnelside1 = -unit_dir_vec_y * half_width + grid_x
-        y_tunnelside1 =  unit_dir_vec_x * half_width + grid_y
-        x_tunnelside2 =  unit_dir_vec_y * half_width + grid_x
-        y_tunnelside2 = -unit_dir_vec_x * half_width + grid_y
+        x_tunnelside1 = -channel_dir_vec_y * half_width + grid_x
+        y_tunnelside1 =  channel_dir_vec_x * half_width + grid_y
+        x_tunnelside2 =  channel_dir_vec_y * half_width + grid_x
+        y_tunnelside2 = -channel_dir_vec_x * half_width + grid_y
 
         ########## calculating the net erosion at each tunnel valley cell ##########
 

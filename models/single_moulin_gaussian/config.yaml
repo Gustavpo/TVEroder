@@ -21,8 +21,9 @@ TunnelEroder:
   L_conc: 1000.0
   poro: 0.4
   FlowRouter: 'single'
+  channel_orientation: 'routing_path'
+  orientation_downstream_cells: 1
 
-# Subglacial Meltwater
 meltwater:
   surface_input_type: 'moulin'
   surface_distribution: 'fixed'

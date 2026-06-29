@@ -94,6 +94,21 @@ each regular grid cell. Fully covered center cells receive the full
 channel-scale net erosion rate, while side cells receive the corresponding
 partial-cell fraction.
 
+The cross-channel transect orientation is configured independently of the
+Fastscapelib routing used for discharge accumulation. The default is:
+
+```yaml
+TunnelEroder:
+  channel_orientation: 'routing_path'
+  orientation_downstream_cells: 1
+```
+
+`routing_path` orients the width perpendicular to a downstream path tangent
+traced through the primary receiver for `orientation_downstream_cells` cells.
+`hydraulic_gradient` is also available; it orients the channel width
+perpendicular to the local negative hydraulic-head gradient, falling back to the
+downstream receiver path where needed.
+
 ## Paper Example Models
 
 The `models/` directory includes publication-oriented synthetic examples:

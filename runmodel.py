@@ -59,6 +59,8 @@ Wmax    = params_erosion["Wmax"]
 L_conc  = params_erosion["L_conc"]
 poro    = params_erosion["poro"]
 flow_router_tunnel = params_erosion["FlowRouter"]
+channel_orientation = params_erosion["channel_orientation"]
+orientation_downstream_cells = params_erosion["orientation_downstream_cells"]
 
 # --- MELTWATER PHYSICS ---
 bmr          = params_melt["bmr"]
@@ -86,7 +88,7 @@ output = TunnelEroder(nsteps, dt,
                       K1, K2, D15_val, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, 
                       nx, ny, dx, dy, Lx, Ly, 
                       subglacial_water_flux, subglacial_discharge, data['topography'], data['icethickness'], 
-                      flow_router_tunnel, 
+                      flow_router_tunnel, channel_orientation, orientation_downstream_cells,
                       diagnostics_flag, print_all_time_steps, diagnostics_dir)
 
 if print_all_time_steps:

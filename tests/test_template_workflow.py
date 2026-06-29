@@ -121,6 +121,8 @@ def test_model_configs_match_required_contract():
         ("TunnelEroder", "L_conc"),
         ("TunnelEroder", "poro"),
         ("TunnelEroder", "FlowRouter"),
+        ("TunnelEroder", "channel_orientation"),
+        ("TunnelEroder", "orientation_downstream_cells"),
         ("meltwater", "surface_input_type"),
         ("meltwater", "bmr"),
         ("meltwater", "FlowRouter"),
@@ -159,6 +161,12 @@ def test_model_configs_match_required_contract():
         if config["grid"]["topo_type"] == "gaussian":
             assert "mean" in config["grid"]
             assert "stdev" in config["grid"]
+
+        assert config["TunnelEroder"]["channel_orientation"] in {
+            "hydraulic_gradient",
+            "routing_path",
+        }
+        assert config["TunnelEroder"]["orientation_downstream_cells"] >= 1
 
         surface_input_type = config["meltwater"]["surface_input_type"]
         if surface_input_type == "moulin":
@@ -492,6 +500,27 @@ def test_wide_channel_fixture_exercises_grid_redistribution(wide_channel_output_
             side_cols = positive_cols[[0, 2]]
             assert net_change[row, center_col] >= np.nanmax(net_change[row, side_cols])
             assert np.all(net_change[row, side_cols] < net_change[row, center_col])
+
+
+def test_routing_path_channel_orientation_mode_runs():
+    output = run_model_workflow(
+        WIDE_CHANNEL_FIXTURE_DIR,
+        "_test_routing_path_orientation",
+        {
+            "TunnelEroder": {
+                "channel_orientation": "routing_path",
+                "orientation_downstream_cells": 3,
+            }
+        },
+    )
+
+    for _, output_path in output:
+        ds = xr.open_dataset(output_path)
+        net_change = ds["net_change"].values
+        width = ds["width"].values
+        assert np.nanmax(width) > 0
+        assert np.nanmax(net_change) > 0
+        assert np.all(np.isfinite(net_change))
 
 
 def test_zero_discharge_fixture_is_non_eroding(zero_discharge_output_path):
