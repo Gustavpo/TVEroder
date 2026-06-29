@@ -474,12 +474,24 @@ def test_wide_channel_fixture_exercises_grid_redistribution(wide_channel_output_
     positive_levels = np.unique(np.round(net_change[net_change > 0], 12))
     assert len(positive_levels) > 1
 
+    c_bar = config["TunnelEroder"]["c_bar"]
+    l_conc = config["TunnelEroder"]["L_conc"]
+    poro = config["TunnelEroder"]["poro"]
+    centerline = active & (width > dx)
+    e_net_max = (
+        discharge[centerline]
+        * c_bar
+        / (width[centerline] * l_conc * (1 - poro))
+    )
+    assert np.allclose(net_change[centerline], e_net_max)
+
     for row in np.where(np.any(net_change > 0, axis=1))[0]:
         positive_cols = np.where(net_change[row] > 0)[0]
         if len(positive_cols) == 3:
             center_col = positive_cols[1]
             side_cols = positive_cols[[0, 2]]
             assert net_change[row, center_col] >= np.nanmax(net_change[row, side_cols])
+            assert np.all(net_change[row, side_cols] < net_change[row, center_col])
 
 
 def test_zero_discharge_fixture_is_non_eroding(zero_discharge_output_path):

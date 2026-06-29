@@ -100,6 +100,71 @@ def make_plot(X_plot, Y_plot, plotname: str, outdir):
     return filepath
 
 
+def rasterize_segment_overlap_weights(x1, y1, x2, y2, nx, ny, dx, dy, x0, y0):
+    """Return grid-cell overlap fractions for a segment on a regular raster."""
+    segment_dx = x2 - x1
+    segment_dy = y2 - y1
+    segment_length = np.hypot(segment_dx, segment_dy)
+    if segment_length == 0:
+        return np.array([], dtype=np.int64), np.array([], dtype=float)
+
+    t_values = [0.0, 1.0]
+
+    if segment_dx != 0:
+        x_min = min(x1, x2)
+        x_max = max(x1, x2)
+        first_boundary = int(np.floor((x_min - x0) / dx + 0.5))
+        last_boundary = int(np.ceil((x_max - x0) / dx - 0.5))
+        for boundary_index in range(first_boundary, last_boundary + 1):
+            boundary_x = x0 + (boundary_index + 0.5) * dx
+            if x_min < boundary_x < x_max:
+                t_values.append((boundary_x - x1) / segment_dx)
+
+    if segment_dy != 0:
+        y_min = min(y1, y2)
+        y_max = max(y1, y2)
+        first_boundary = int(np.floor((y_min - y0) / dy + 0.5))
+        last_boundary = int(np.ceil((y_max - y0) / dy - 0.5))
+        for boundary_index in range(first_boundary, last_boundary + 1):
+            boundary_y = y0 + (boundary_index + 0.5) * dy
+            if y_min < boundary_y < y_max:
+                t_values.append((boundary_y - y1) / segment_dy)
+
+    t = np.array(sorted(set(np.round(t_values, 14))))
+    flat_indices = []
+    weights = []
+
+    for start, stop in zip(t[:-1], t[1:]):
+        if stop <= start:
+            continue
+        midpoint = 0.5 * (start + stop)
+        midpoint_x = x1 + segment_dx * midpoint
+        midpoint_y = y1 + segment_dy * midpoint
+        col = int(np.floor((midpoint_x - x0) / dx + 0.5))
+        row = int(np.floor((midpoint_y - y0) / dy + 0.5))
+        if not (0 <= row < ny and 0 <= col < nx):
+            continue
+
+        overlap_length = (stop - start) * segment_length
+        flat_indices.append(row * nx + col)
+        weights.append(min(overlap_length / dx, 1.0))
+
+    if not flat_indices:
+        return np.array([], dtype=np.int64), np.array([], dtype=float)
+
+    flat_indices = np.array(flat_indices, dtype=np.int64)
+    weights = np.array(weights, dtype=float)
+    order = np.argsort(flat_indices)
+    flat_sorted = flat_indices[order]
+    weights_sorted = weights[order]
+    starts = np.r_[True, flat_sorted[1:] != flat_sorted[:-1]]
+    idx_starts = np.flatnonzero(starts)
+    flat_unique = flat_sorted[idx_starts]
+    weight_sum = np.add.reduceat(weights_sorted, idx_starts)
+
+    return flat_unique, np.minimum(weight_sum, 1.0)
+
+
 
 def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None):
     
@@ -278,13 +343,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         deposition_rate[np.isnan(deposition_rate)] = 0
         deposition_rate[np.isinf(deposition_rate)] = 0
 
-        # Number of midpoint samples across each transect. Use multiple samples
-        # per grid cell to avoid aliasing when channel edges cross cell centers.
-        samples_per_cell = 8
-        num_points = max(3, int(np.ceil(width_max / min(dx, dy) * samples_per_cell)))
-
         # 3) Initialize output and mask
-        discharge_across_section_values = subglacial_discharge.copy()
         wide_mask = ((2 * half_width) > dx) & discharge_mask
         narrow_mask = ((2 * half_width) <= dx) & discharge_mask
         x0 = grid_x[0, 0]
@@ -301,87 +360,23 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
             y1 = y_tunnelside1.ravel()
             x2 = x_tunnelside2.ravel()
             y2 = y_tunnelside2.ravel()
-            subq_flat = subglacial_discharge.ravel()
             wide_idx = np.flatnonzero(wide_mask.ravel())
-            Nw = wide_idx.size
 
             # Select only wide canals
             x1w = x1[wide_idx]; y1w = y1[wide_idx]
             x2w = x2[wide_idx]; y2w = y2[wide_idx]
 
-            # Spacing along each transect. Samples are segment midpoints, not
-            # inclusive endpoints, so cell weights approximate overlap lengths.
-            dx_line = x2w - x1w
-            dy_line = y2w - y1w
-            line_lengths = np.hypot(dx_line, dy_line)
-            cosθ = np.abs(dx_line / line_lengths)
-            sinθ = np.abs(dy_line / line_lengths)
-            direction_factor = np.maximum(cosθ, sinθ)
-            spacing = line_lengths / num_points
-
-            # Parameter along each transect
-            t = ((np.arange(num_points) + 0.5) / num_points)[None, :]  # (1, P)
-            line_x = x1w[:, None] + dx_line[:, None] * t  # (Nw, P)
-            line_y = y1w[:, None] + dy_line[:, None] * t  # (Nw, P)
-            
-            # Vectorized nearest-center mapping
-            jf = (line_x - x0) / dx     # (Nw, P)
-            if dy > 0:
-                ifc = (line_y - y0) / dy
-            else:
-                ifc = (y0 - line_y) / (-dy)
-
-            j = np.floor(jf + 0.5).astype(int)
-            i = np.floor(ifc + 0.5).astype(int)
-            j = np.clip(j, 0, nx - 1)
-            i = np.clip(i, 0, ny - 1)
-
-            # Gather values for all sample points
-            vals = subglacial_discharge[i, j]  # (Nw, P)
-
-            # ---- use full per-sample weights (Nw, P), not (Nw, 1) ----
-            P = num_points
-            weights_full = np.broadcast_to((spacing / dx * direction_factor)[:, None], (Nw, P))  # (Nw, P)
-
-            # Sum contributions per transect (your rectangle rule)
-            discharge_wide = np.sum(vals * weights_full, axis=1)  # (Nw,)
-
-            # Scatter back
-            out_flat = discharge_across_section_values.ravel()
-            out_flat[wide_idx] = discharge_wide
-            discharge_across_section_values = out_flat.reshape(ny, nx)
-
             net_erosion_wide = net_erosion.ravel()[wide_idx]  # (Nw,)
 
-            # === WIDE CELLS: distribute each transect’s erosion to intersected cells, then take MAX across transects ===
-
-            # Sum of weights per transect (over P samples)
-            weight_sum = np.sum(weights_full, axis=1)  # (Nw,) = P * spacing/dx
-
-            # Build flattened arrays for aggregation
-            tran_ids = np.repeat(np.arange(Nw, dtype=np.int64), P)              # (Nw*P,)
-            flat_idx_samples = (i * nx + j).ravel().astype(np.int64)            # (Nw*P,)
-
-            # Contribution per sample point, normalized so per-transect sum == net_erosion_wide[n]
-            contrib_p = net_erosion_wide[tran_ids] * np.minimum(weights_full.ravel(), 1.0)
-
-            # --- Aggregate per (cell, transect): sum all samples from same transect hitting the same cell ---
-            order = np.lexsort((tran_ids, flat_idx_samples))
-            f_sorted = flat_idx_samples[order]
-            t_sorted = tran_ids[order]
-            c_sorted = contrib_p[order]
-
-            start = np.empty_like(f_sorted, dtype=bool)
-            start[0] = True
-            start[1:] = (f_sorted[1:] != f_sorted[:-1]) | (t_sorted[1:] != t_sorted[:-1])
-
-            idx_starts = np.flatnonzero(start)
-
-            pair_sum  = np.add.reduceat(c_sorted, idx_starts)  # (Ngroups,)
-            pair_flat = f_sorted[idx_starts]                   # (Ngroups,)
-
-            neighbor_erosion_max_flat = np.zeros(ny * nx, dtype=pair_sum.dtype)
-            np.maximum.at(neighbor_erosion_max_flat, pair_flat, pair_sum)
+            neighbor_erosion_max_flat = np.zeros(ny * nx, dtype=net_erosion.dtype)
+            for transect_id, (x_start, y_start, x_stop, y_stop) in enumerate(zip(x1w, y1w, x2w, y2w)):
+                flat_idx, weights = rasterize_segment_overlap_weights(
+                    x_start, y_start, x_stop, y_stop, nx, ny, dx, dy, x0, y0
+                )
+                if flat_idx.size == 0:
+                    continue
+                contribution = net_erosion_wide[transect_id] * weights
+                np.maximum.at(neighbor_erosion_max_flat, flat_idx, contribution)
             neighbor_erosion_max = neighbor_erosion_max_flat.reshape(ny, nx)
 
             

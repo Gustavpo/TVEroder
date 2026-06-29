@@ -81,6 +81,19 @@ numerics:
 
 The total modeled duration is `nsteps * dt` seconds.
 
+## Channel Footprint Mapping
+
+The Parker-Walder erosion calculation gives a channel-scale net erosion rate.
+TVEroder maps that finite-width channel footprint onto the raster grid before
+updating bed elevation.
+
+For channels narrower than one grid cell, the rate is scaled by the fraction of
+the cell occupied by the channel. For channels wider than one grid cell, the
+model computes the exact overlap length between the cross-channel transect and
+each regular grid cell. Fully covered center cells receive the full
+channel-scale net erosion rate, while side cells receive the corresponding
+partial-cell fraction.
+
 ## Paper Example Models
 
 The `models/` directory includes publication-oriented synthetic examples:
