@@ -62,7 +62,6 @@ flow_router_tunnel = params_erosion["FlowRouter"]
 
 # --- MELTWATER PHYSICS ---
 bmr          = params_melt["bmr"]
-smr          = params_melt["smr"]
 flow_router_melt = params_melt["FlowRouter"]
 
 # --- NUMERICAL PARAMETERS ---

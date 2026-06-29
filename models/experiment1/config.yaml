@@ -28,7 +28,7 @@ meltwater:
   moulin_position_x: [10000]
   moulin_position_y: [15000]
   bmr: 0.0
-  smr: 20.0
+  moulin_discharge: 20.0 # m3/s per moulin
   FlowRouter: 'single'
 
 # Numerical parameters
@@ -36,8 +36,8 @@ numerics:
   runtime: 10
   timestep: 1
   print_all_time_steps: false
-  diagnostics: false
-  inspect: false
+  diagnostics: true
+  inspect: true
 
 # Filepaths
 paths:

@@ -28,7 +28,7 @@ meltwater:
   moulin_position_x: [600]
   moulin_position_y: [200]
   bmr: 0.0
-  smr: 20.0
+  moulin_discharge: 20.0
   FlowRouter: 'single'
 
 # Numerical parameters

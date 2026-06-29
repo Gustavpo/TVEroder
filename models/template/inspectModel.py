@@ -66,7 +66,6 @@ flow_router_tunnel = params_erosion["FlowRouter"]
 
 # --- MELTWATER PHYSICS ---
 bmr          = params_melt["bmr"]
-smr          = params_melt["smr"]
 flow_router_melt = params_melt["FlowRouter"]
 
 # --- NUMERICAL PARAMETERS ---
@@ -81,19 +80,10 @@ s_hhead = np.gradient(initial_hhead, dx)
 
 # --- GET INITIAL SUBGLACIAL DISCHARGE ---
 
-# Read surface melt
-xvals = params_melt["moulin_position_x"]
-yvals = params_melt["moulin_position_y"]
-my = int(yvals[0]/dy)
-mx = int(xvals[0]/dx)
-#my = int(5000/dx)
-#mx = int(10000/dy)
-moulin_melt = np.zeros_like(topography)
-smr_input = smr/(dx*dy) # m/s
-moulin_melt[my,mx] = smr_input
+meltwater_input = xr.open_dataarray("input/input_smeltrate.nc").values
 
 subglacial_water_flux, initial_subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx, Ly, 
-                                                          bmr, moulin_melt, 
+                                                          bmr, meltwater_input,
                                                           icethickness, initial_phi, 
                                                           flow_router_tunnel)
 
@@ -111,7 +101,7 @@ if printflag == True:
     print('D15 = ',D15_val)
     print('Flow router = ',flow_router_tunnel)
     print('Basal melt rate = ',bmr)
-    print('Surface melt rate through moulin = ',smr)
+    print('Surface input type = ',params_melt["surface_input_type"])
     print('------------------------')
     print('Runtime = ',runtime)
     print('Timestep [s] = ',timestep)
@@ -255,5 +245,4 @@ plt.close(fig)
 
 
 # In[ ]:
-
 

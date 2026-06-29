@@ -121,8 +121,8 @@ def test_model_configs_match_required_contract():
         ("TunnelEroder", "L_conc"),
         ("TunnelEroder", "poro"),
         ("TunnelEroder", "FlowRouter"),
+        ("meltwater", "surface_input_type"),
         ("meltwater", "bmr"),
-        ("meltwater", "smr"),
         ("meltwater", "FlowRouter"),
         ("numerics", "runtime"),
         ("numerics", "timestep"),
@@ -159,6 +159,34 @@ def test_model_configs_match_required_contract():
             assert "mean" in config["grid"]
             assert "stdev" in config["grid"]
 
+        surface_input_type = config["meltwater"]["surface_input_type"]
+        if surface_input_type == "moulin":
+            moulin_required_paths = {
+                ("meltwater", "number_of_moulins"),
+                ("meltwater", "moulin_position_x"),
+                ("meltwater", "moulin_position_y"),
+                ("meltwater", "moulin_discharge"),
+            }
+            missing = []
+            for path in moulin_required_paths:
+                try:
+                    get_nested(config, path)
+                except KeyError:
+                    missing.append(".".join(path))
+            assert not missing, f"{config_path} missing required moulin keys: {missing}"
+
+            number_of_moulins = config["meltwater"]["number_of_moulins"]
+            assert len(config["meltwater"]["moulin_position_x"]) == number_of_moulins
+            assert len(config["meltwater"]["moulin_position_y"]) == number_of_moulins
+
+            moulin_discharge = config["meltwater"]["moulin_discharge"]
+            if isinstance(moulin_discharge, list):
+                assert len(moulin_discharge) == number_of_moulins
+        elif surface_input_type == "distributed":
+            assert "surface_melt_rate" in config["meltwater"]
+        else:
+            raise AssertionError(f"{config_path} has unsupported surface_input_type: {surface_input_type}")
+
 
 def test_template_workflow_writes_expected_output(template_output_path):
     _, template_output_path = template_output_path
@@ -179,6 +207,132 @@ def test_template_workflow_writes_expected_output(template_output_path):
     for variable in expected_variables:
         assert ds[variable].dims == ("y", "x")
         assert np.any(np.isfinite(ds[variable].values))
+
+
+def test_moulin_discharge_scalar_applies_to_each_moulin():
+    model_name = "_test_moulin_scalar_discharge"
+    model_dir = copy_model_fixture(
+        WIDE_CHANNEL_FIXTURE_DIR,
+        model_name,
+        {
+            "meltwater": {
+                "number_of_moulins": 3,
+                "moulin_position_x": [200, 400, 600],
+                "moulin_position_y": [200, 400, 600],
+                "moulin_discharge": 5.0,
+            }
+        },
+    )
+    try:
+        run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
+        run_command([sys.executable, "makeMeltwater.py"], cwd=model_dir)
+
+        with (model_dir / "config.yaml").open("r") as f:
+            config = yaml.safe_load(f)
+        dx = config["grid"]["dx"]
+        dy = config["grid"]["dy"]
+        smeltrate = xr.open_dataarray(model_dir / "input" / "input_smeltrate.nc").values
+
+        expected_rate = 5.0 / (dx * dy)
+        for x, y in zip([200, 400, 600], [200, 400, 600]):
+            assert np.isclose(smeltrate[int(y / dy), int(x / dx)], expected_rate)
+        assert np.isclose(np.sum(smeltrate) * dx * dy, 15.0)
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
+def test_moulin_discharge_list_applies_by_moulin_index():
+    model_name = "_test_moulin_list_discharge"
+    xvals = [200, 400, 600]
+    yvals = [200, 400, 600]
+    discharges = [5.0, 10.0, 15.0]
+    model_dir = copy_model_fixture(
+        WIDE_CHANNEL_FIXTURE_DIR,
+        model_name,
+        {
+            "meltwater": {
+                "number_of_moulins": 3,
+                "moulin_position_x": xvals,
+                "moulin_position_y": yvals,
+                "moulin_discharge": discharges,
+            }
+        },
+    )
+    try:
+        run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
+        run_command([sys.executable, "makeMeltwater.py"], cwd=model_dir)
+
+        with (model_dir / "config.yaml").open("r") as f:
+            config = yaml.safe_load(f)
+        dx = config["grid"]["dx"]
+        dy = config["grid"]["dy"]
+        smeltrate = xr.open_dataarray(model_dir / "input" / "input_smeltrate.nc").values
+
+        for x, y, discharge in zip(xvals, yvals, discharges):
+            assert np.isclose(smeltrate[int(y / dy), int(x / dx)], discharge / (dx * dy))
+        assert np.isclose(np.sum(smeltrate) * dx * dy, sum(discharges))
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
+def test_distributed_surface_melt_rate_applies_over_ice_covered_cells():
+    model_name = "_test_distributed_surface_melt"
+    surface_melt_rate = 1.0e-7
+    model_dir = copy_model_fixture(
+        WIDE_CHANNEL_FIXTURE_DIR,
+        model_name,
+        {
+            "meltwater": {
+                "surface_input_type": "distributed",
+                "surface_melt_rate": surface_melt_rate,
+            }
+        },
+    )
+    try:
+        run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
+        run_command([sys.executable, "makeMeltwater.py"], cwd=model_dir)
+
+        with (model_dir / "config.yaml").open("r") as f:
+            config = yaml.safe_load(f)
+        dx = config["grid"]["dx"]
+        dy = config["grid"]["dy"]
+        icethickness = xr.open_dataarray(model_dir / "input" / "input_icethickness.nc").values
+        smeltrate = xr.open_dataarray(model_dir / "input" / "input_smeltrate.nc").values
+        active = icethickness > 0
+
+        assert np.allclose(smeltrate[active], surface_melt_rate)
+        assert np.allclose(smeltrate[~active], 0.0)
+        expected_total_discharge = active.sum() * dx * dy * surface_melt_rate
+        assert np.isclose(np.sum(smeltrate) * dx * dy, expected_total_discharge)
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
+def test_moulin_discharge_list_must_match_moulin_count():
+    model_name = "_test_moulin_bad_discharge_count"
+    model_dir = copy_model_fixture(
+        WIDE_CHANNEL_FIXTURE_DIR,
+        model_name,
+        {
+            "meltwater": {
+                "number_of_moulins": 3,
+                "moulin_position_x": [200, 400, 600],
+                "moulin_position_y": [200, 400, 600],
+                "moulin_discharge": [5.0, 10.0],
+            }
+        },
+    )
+    try:
+        run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
+        with pytest.raises(subprocess.CalledProcessError) as excinfo:
+            run_command([sys.executable, "makeMeltwater.py"], cwd=model_dir)
+        assert "moulin_discharge must be scalar or match number_of_moulins" in excinfo.value.stderr
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
 
 
 def test_runmodel_sh_no_inspect_overrides_config():

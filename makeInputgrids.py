@@ -60,7 +60,7 @@ ice_thickness, topography_updated   = getIcethickness(dy, Ly, nx, ny, topography
 # make empty grids
 discharge       = np.zeros_like(topography)
 bmr             = np.zeros_like(topography)
-smr             = np.zeros_like(topography)
+smeltrate       = np.zeros_like(topography)
 D15             = np.zeros_like(topography)
 
 # write netcdf files
@@ -105,7 +105,7 @@ da = xr.DataArray(
 da.to_netcdf(f"models/{modelname}/input/input_bmeltrate.nc", mode="w")
 
 da = xr.DataArray(
-    smr,
+    smeltrate,
     dims=["y", "x"],
     coords={
         "x": np.arange(nx) * dx,
@@ -123,4 +123,3 @@ da = xr.DataArray(
     },
     name="D15")
 da.to_netcdf(f"models/{modelname}/input/input_D15.nc", mode="w")
-
