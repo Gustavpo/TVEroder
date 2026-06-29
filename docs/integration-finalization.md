@@ -23,7 +23,7 @@ further reference to `GJO_improvements`.
 - `poro` is the chosen config key for sediment porosity.
 - `.codex/` remains local and untracked.
 - Generated model artifacts remain ignored and untracked.
-- `models/experiment1/inspectModel.ipynb` was removed from the tracked branch
+- `models/single_moulin_flat/inspectModel.ipynb` was removed from the tracked branch
   because it was a legacy, unaudited interactive notebook with embedded output.
   If needed, it can be recovered from Git history and migrated into a script.
 - Model-local `makeMeltwater.py` scripts are acceptable for the finalized
@@ -32,8 +32,8 @@ further reference to `GJO_improvements`.
 - Clearly dead legacy/commented blocks were removed from `src/TVEroder.py`
   without changing model behavior. Deeper physics/code restructuring remains
   deferred.
-- `models/experiment1/config.yaml` is covered by the lightweight config
-  contract test. The full `experiment1` model is still excluded from pytest
+- `models/single_moulin_flat/config.yaml` is covered by the lightweight config
+  contract test. The full `single_moulin_flat` model is still excluded from pytest
   workflow runs because it is a real model experiment.
 - Final validation passed before broader refactoring work.
 

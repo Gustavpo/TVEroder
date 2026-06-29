@@ -65,8 +65,8 @@ bmr          = params_melt["bmr"]
 flow_router_melt = params_melt["FlowRouter"]
 
 # --- NUMERICAL PARAMETERS ---
-runtime  = numerics["runtime"]
-timestep = numerics["timestep"]
+nsteps = numerics["nsteps"]
+dt = numerics["dt"]
 
 diagnostics_flag = numerics.get("diagnostics", False)
 diagnostics_dir = outputfolder / "diagnostics"
@@ -82,7 +82,7 @@ subglacial_water_flux, subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx,
 
 # --- RUN MODEL ---
 print_all_time_steps = numerics["print_all_time_steps"]
-output = TunnelEroder(runtime, timestep, 
+output = TunnelEroder(nsteps, dt,
                       K1, K2, D15_val, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, 
                       nx, ny, dx, dy, Lx, Ly, 
                       subglacial_water_flux, subglacial_discharge, data['topography'], data['icethickness'], 
@@ -90,7 +90,7 @@ output = TunnelEroder(runtime, timestep,
                       diagnostics_flag, print_all_time_steps, diagnostics_dir)
 
 if print_all_time_steps:
-    time = np.arange(runtime) * timestep
+    time = np.arange(nsteps) * dt
     x = np.linspace(0, Lx, nx)
     y = np.linspace(0, Ly, ny)
 

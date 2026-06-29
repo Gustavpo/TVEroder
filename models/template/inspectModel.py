@@ -69,8 +69,8 @@ bmr          = params_melt["bmr"]
 flow_router_melt = params_melt["FlowRouter"]
 
 # --- NUMERICAL PARAMETERS ---
-runtime  = numerics["runtime"]
-timestep = numerics["timestep"]
+nsteps = numerics["nsteps"]
+dt = numerics["dt"]
 inspection_dir = Path("output") / "inspection"
 inspection_dir.mkdir(parents=True, exist_ok=True)
 
@@ -103,8 +103,8 @@ if printflag == True:
     print('Basal melt rate = ',bmr)
     print('Surface input type = ',params_melt["surface_input_type"])
     print('------------------------')
-    print('Runtime = ',runtime)
-    print('Timestep [s] = ',timestep)
+    print('Number of time steps = ',nsteps)
+    print('dt [s] = ',dt)
 
 
 # In[3]:
@@ -165,7 +165,7 @@ plt.close(fig)
 
 output = xr.open_dataset('output/outputfile.nc')
 if "time" in output.dims:
-    print(f"Inspecting final output timestep: {output.sizes['time'] - 1}")
+    print(f"Inspecting final output time step: {output.sizes['time'] - 1}")
 erosion_rate           = get_plot_array(output, "erosion_rate")
 deposition_rate        = get_plot_array(output, "deposition_rate")
 net_change             = get_plot_array(output, "net_change")
@@ -245,4 +245,3 @@ plt.close(fig)
 
 
 # In[ ]:
-

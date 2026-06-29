@@ -12,7 +12,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_DIR = REPO_ROOT / "models" / "template"
-EXPERIMENT1_DIR = REPO_ROOT / "models" / "experiment1"
+MODELS_DIR = REPO_ROOT / "models"
 FIXTURE_MODELS_DIR = REPO_ROOT / "tests" / "fixtures" / "models"
 WIDE_CHANNEL_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "wide_channel"
 ZERO_DISCHARGE_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "zero_discharge"
@@ -124,8 +124,8 @@ def test_model_configs_match_required_contract():
         ("meltwater", "surface_input_type"),
         ("meltwater", "bmr"),
         ("meltwater", "FlowRouter"),
-        ("numerics", "runtime"),
-        ("numerics", "timestep"),
+        ("numerics", "nsteps"),
+        ("numerics", "dt"),
         ("numerics", "print_all_time_steps"),
         ("numerics", "diagnostics"),
         ("numerics", "inspect"),
@@ -137,10 +137,11 @@ def test_model_configs_match_required_contract():
         ("paths", "input_D15"),
         ("paths", "output_folder"),
     }
-    config_paths = [
-        TEMPLATE_DIR / "config.yaml",
-        EXPERIMENT1_DIR / "config.yaml",
-    ]
+    config_paths = sorted(
+        path
+        for path in MODELS_DIR.glob("*/config.yaml")
+        if not path.parent.name.startswith("_test_")
+    )
     config_paths.extend(sorted(FIXTURE_MODELS_DIR.glob("*/config.yaml")))
 
     for config_path in config_paths:
@@ -186,6 +187,10 @@ def test_model_configs_match_required_contract():
             assert "surface_melt_rate" in config["meltwater"]
         else:
             raise AssertionError(f"{config_path} has unsupported surface_input_type: {surface_input_type}")
+
+        assert (config_path.parent / "makeMeltwater.py").exists()
+        if config["numerics"]["inspect"]:
+            assert (config_path.parent / "inspectModel.py").exists()
 
 
 def test_template_workflow_writes_expected_output(template_output_path):
@@ -359,15 +364,15 @@ def test_runmodel_sh_no_inspect_overrides_config():
             shutil.rmtree(model_dir)
 
 
-def test_runmodel_sh_inspects_all_timestep_output():
+def test_runmodel_sh_inspects_all_time_step_output():
     model_name = "_test_inspect_template"
-    runtime = 2
+    nsteps = 2
     model_dir = copy_model_fixture(
         TEMPLATE_DIR,
         model_name,
         {
             "numerics": {
-                "runtime": runtime,
+                "nsteps": nsteps,
                 "print_all_time_steps": True,
                 "diagnostics": False,
                 "inspect": True,
@@ -383,7 +388,7 @@ def test_runmodel_sh_inspects_all_timestep_output():
         output_path = model_dir / "output" / "outputfile.nc"
         assert output_path.exists()
         with xr.open_dataset(output_path) as ds:
-            assert ds.sizes["time"] == runtime
+            assert ds.sizes["time"] == nsteps
 
         inspection_dir = model_dir / "output" / "inspection"
         expected_figures = {
@@ -414,14 +419,14 @@ def test_runmodel_sh_inspects_all_timestep_output():
     ],
 )
 def test_template_output_shapes(print_all_time_steps, expected_dims):
-    runtime = 2
+    nsteps = 2
     output = run_model_workflow(
         TEMPLATE_DIR,
         f"_test_output_shape_{str(print_all_time_steps).lower()}",
         {
             "numerics": {
                 "print_all_time_steps": print_all_time_steps,
-                "runtime": runtime,
+                    "nsteps": nsteps,
             }
         },
     )
@@ -442,7 +447,7 @@ def test_template_output_shapes(print_all_time_steps, expected_dims):
             assert ds[variable].dims == expected_dims
 
         if print_all_time_steps:
-            assert ds.sizes["time"] == runtime
+            assert ds.sizes["time"] == nsteps
 
 
 def test_wide_channel_fixture_exercises_grid_redistribution(wide_channel_output_path):
@@ -468,6 +473,13 @@ def test_wide_channel_fixture_exercises_grid_redistribution(wide_channel_output_
 
     positive_levels = np.unique(np.round(net_change[net_change > 0], 12))
     assert len(positive_levels) > 1
+
+    for row in np.where(np.any(net_change > 0, axis=1))[0]:
+        positive_cols = np.where(net_change[row] > 0)[0]
+        if len(positive_cols) == 3:
+            center_col = positive_cols[1]
+            side_cols = positive_cols[[0, 2]]
+            assert net_change[row, center_col] >= np.nanmax(net_change[row, side_cols])
 
 
 def test_zero_discharge_fixture_is_non_eroding(zero_discharge_output_path):

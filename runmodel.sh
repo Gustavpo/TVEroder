@@ -48,6 +48,8 @@ fi
 BASE_DIR="$(pwd)"
 MODEL_DIR="$BASE_DIR/models/$MODEL"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
+mkdir -p "$MODEL_DIR/output/.matplotlib"
+export MPLCONFIGDIR="${MPLCONFIGDIR:-$MODEL_DIR/output/.matplotlib}"
 if [ "${PYTHON_BIN#/}" = "$PYTHON_BIN" ] && [ "${PYTHON_BIN#*/*}" != "$PYTHON_BIN" ]; then
     PYTHON_BIN="$BASE_DIR/$PYTHON_BIN"
 fi

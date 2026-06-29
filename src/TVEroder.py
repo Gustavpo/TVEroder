@@ -101,14 +101,14 @@ def make_plot(X_plot, Y_plot, plotname: str, outdir):
 
 
 
-def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None):
+def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
 
     Args:
-        runtime: total model time [s]
-        timestep: length of timestep [s]
+        nsteps: number of model time steps
+        dt: time-step length [s]
         K1: erosion constant [m/s]
         K2: deposition constant [m/s]
         D15: 15th-percentile grain size distribution grid or scalar
@@ -153,17 +153,17 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
     deposition_rate = np.zeros_like(topo)
 
     if print_all_time_steps:
-        erosion_rate_out = np.zeros((runtime, ny, nx))
-        deposition_rate_out = np.zeros((runtime, ny, nx))
-        net_change_out = np.zeros((runtime, ny, nx))
-        erosion_depth_out = np.zeros((runtime, ny, nx))
-        subglacial_discharge_out = np.zeros((runtime, ny, nx))
-        slope_out = np.zeros((runtime, ny, nx))
-        width_out = np.zeros((runtime, ny, nx))
+        erosion_rate_out = np.zeros((nsteps, ny, nx))
+        deposition_rate_out = np.zeros((nsteps, ny, nx))
+        net_change_out = np.zeros((nsteps, ny, nx))
+        erosion_depth_out = np.zeros((nsteps, ny, nx))
+        subglacial_discharge_out = np.zeros((nsteps, ny, nx))
+        slope_out = np.zeros((nsteps, ny, nx))
+        width_out = np.zeros((nsteps, ny, nx))
 
-    print(f"Starting time loop... {runtime} steps (with dt = {timestep} s)")
+    print(f"Starting time loop... {nsteps} steps (with dt = {dt} s)")
     last_printed = -1
-    for num in range(runtime):
+    for num in range(nsteps):
         
         hh = phi / (1000 * 9.81)
         
@@ -278,8 +278,10 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
         deposition_rate[np.isnan(deposition_rate)] = 0
         deposition_rate[np.isinf(deposition_rate)] = 0
 
-        # 2) Number of samples across each transect (inclusive endpoints)
-        num_points = max(3, int(np.ceil(width_max / min(dx, dy))) + 1) # that's enough
+        # Number of midpoint samples across each transect. Use multiple samples
+        # per grid cell to avoid aliasing when channel edges cross cell centers.
+        samples_per_cell = 8
+        num_points = max(3, int(np.ceil(width_max / min(dx, dy) * samples_per_cell)))
 
         # 3) Initialize output and mask
         discharge_across_section_values = subglacial_discharge.copy()
@@ -307,10 +309,20 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
             x1w = x1[wide_idx]; y1w = y1[wide_idx]
             x2w = x2[wide_idx]; y2w = y2[wide_idx]
 
+            # Spacing along each transect. Samples are segment midpoints, not
+            # inclusive endpoints, so cell weights approximate overlap lengths.
+            dx_line = x2w - x1w
+            dy_line = y2w - y1w
+            line_lengths = np.hypot(dx_line, dy_line)
+            cosθ = np.abs(dx_line / line_lengths)
+            sinθ = np.abs(dy_line / line_lengths)
+            direction_factor = np.maximum(cosθ, sinθ)
+            spacing = line_lengths / num_points
+
             # Parameter along each transect
-            t = np.linspace(0.0, 1.0, num_points)[None, :]  # (1, P)
-            line_x = x1w[:, None] + (x2w - x1w)[:, None] * t  # (Nw, P)
-            line_y = y1w[:, None] + (y2w - y1w)[:, None] * t  # (Nw, P)
+            t = ((np.arange(num_points) + 0.5) / num_points)[None, :]  # (1, P)
+            line_x = x1w[:, None] + dx_line[:, None] * t  # (Nw, P)
+            line_y = y1w[:, None] + dy_line[:, None] * t  # (Nw, P)
             
             # Vectorized nearest-center mapping
             jf = (line_x - x0) / dx     # (Nw, P)
@@ -326,16 +338,6 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
 
             # Gather values for all sample points
             vals = subglacial_discharge[i, j]  # (Nw, P)
-
-            # Spacing along each transect (correct off-by-one)
-            dx_line = x2w - x1w
-            dy_line = y2w - y1w
-            line_lengths = np.hypot(dx_line, dy_line)
-            cosθ = np.abs(dx_line / line_lengths)
-            sinθ = np.abs(dy_line / line_lengths)
-            direction_factor = np.maximum(cosθ, sinθ)
-
-            spacing = line_lengths / (num_points - 1)      # (Nw,)
 
             # ---- use full per-sample weights (Nw, P), not (Nw, 1) ----
             P = num_points
@@ -413,13 +415,13 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
 
         if num == 0:
             erosion_depth = np.zeros_like(grid_x, dtype=float)
-        dz = final_erosion * timestep
+        dz = final_erosion * dt
         erosion_depth += dz
 
         topo = topo - dz
         phi = rho_water*g*topo + k*rho_ice*g*ice_thickness
 
-        progress = int(100 * (num + 1) / runtime)
+        progress = int(100 * (num + 1) / nsteps)
 
         if progress // 25 > last_printed:
             last_printed = progress // 25
@@ -435,7 +437,7 @@ def TunnelEroder(runtime, timestep, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_con
             width_out[num, :, :] = width
         
         else:
-            if num == runtime - 1:
+            if num == nsteps - 1:
                 output = {
                     "erosion_rate": erosion_rate,
                     "deposition_rate": deposition_rate,

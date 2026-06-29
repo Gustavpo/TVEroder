@@ -71,6 +71,41 @@ The model writes output to:
 models/template/output/outputfile.nc
 ```
 
+Numerical time control is configured with:
+
+```yaml
+numerics:
+  nsteps: 10  # number of model time steps
+  dt: 1       # seconds per time step
+```
+
+The total modeled duration is `nsteps * dt` seconds.
+
+## Paper Example Models
+
+The `models/` directory includes publication-oriented synthetic examples:
+
+- `single_moulin_flat`: flat-bed single-moulin baseline.
+- `distributed_flat`: flat-bed distributed surface melt input.
+- `multiple_moulins_single`: four moulins routed with single-flow routing.
+- `multiple_moulins_multi`: the same four moulins routed with multi-flow routing.
+- `single_moulin_gaussian`: single-moulin forcing over gaussian basal topography.
+
+It also includes small physics demonstration models based on the template grid:
+
+- `physics_width_narrow`: `Wmax` less than grid spacing.
+- `physics_width_wide`: `Wmax` greater than grid spacing.
+- `physics_grain_fine`: fine grain-size end member.
+- `physics_grain_coarse`: coarse grain-size end member.
+- `physics_concentration_low`: strong sediment-flux cap from low `c_bar`.
+- `physics_concentration_high`: weaker sediment-flux cap from high `c_bar`.
+
+Run any example with:
+
+```bash
+PYTHON_BIN=.venv/bin/python ./runmodel.sh --model <model_name>
+```
+
 If `numerics.diagnostics` is set to `true` in `models/template/config.yaml`,
 diagnostic figures are written to:
 

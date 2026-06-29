@@ -34,10 +34,8 @@ meltwater:
 
 # Numerical parameters
 numerics:
-  runtime: 1
-  #timestep: 31557600
-  timestep: 1
-  #timestep: 1
+  nsteps: 1
+  dt: 1
   print_all_time_steps: false
   diagnostics: true
   inspect: true
