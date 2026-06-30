@@ -134,6 +134,18 @@ Run any example with:
 PYTHON_BIN=.venv/bin/python ./runmodel.sh --model <model_name>
 ```
 
+Publication-ready single-panel maps can be generated after a model run with:
+
+```bash
+.venv/bin/python makePublicationFigures.py --model <model_name>
+```
+
+Figures are written as PNG and PDF files to:
+
+```text
+models/<model_name>/output/publication/
+```
+
 If `numerics.diagnostics` is set to `true` in `models/template/config.yaml`,
 diagnostic figures are written to:
 

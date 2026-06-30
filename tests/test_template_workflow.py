@@ -419,6 +419,31 @@ def test_runmodel_sh_inspects_all_time_step_output():
             shutil.rmtree(model_dir)
 
 
+def test_publication_figure_workflow_writes_individual_maps():
+    model_name = "_test_publication_template"
+    expected_stems = {
+        "01_input_topography",
+        "02_input_ice_thickness",
+        "03_input_surface_melt",
+        "04_input_hydraulic_head",
+        "05_output_subglacial_discharge",
+        "06_output_slope",
+        "07_output_width",
+        "08_output_erosion_rate",
+        "09_output_deposition_rate",
+        "10_output_net_change",
+        "11_output_erosion_depth",
+    }
+
+    for model_dir, _ in run_model_workflow(TEMPLATE_DIR, model_name):
+        run_command([sys.executable, "makePublicationFigures.py", "--model", model_name])
+        publication_dir = model_dir / "output" / "publication"
+
+        for stem in expected_stems:
+            assert (publication_dir / f"{stem}.png").exists()
+            assert (publication_dir / f"{stem}.pdf").exists()
+
+
 @pytest.mark.parametrize(
     ("print_all_time_steps", "expected_dims"),
     [
