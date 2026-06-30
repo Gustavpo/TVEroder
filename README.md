@@ -127,6 +127,7 @@ It also includes small physics demonstration models based on the template grid:
 - `physics_grain_coarse`: coarse grain-size end member.
 - `physics_concentration_low`: strong sediment-flux cap from low `c_bar`.
 - `physics_concentration_high`: weaker sediment-flux cap from high `c_bar`.
+- `physics_unconstrained`: effectively unconstrained width and sediment-flux cap.
 
 Run any example with:
 

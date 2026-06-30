@@ -260,6 +260,26 @@ These demonstrate the sediment-flux cap. In the latest checked run, total
 positive net erosion differed by a factor of 10 between the low and high
 concentration cases.
 
+### Unconstrained End Member
+
+```text
+physics_unconstrained
+```
+
+This model uses the template-scale setup with very large `Wmax`, elevated
+`c_bar`, and very small `L_conc`:
+
+```yaml
+Wmax: 1000000000.0
+c_bar: 0.05
+L_conc: 0.001
+```
+
+It is intended as an effectively unconstrained Parker-Walder end member for
+comparison against the width-limited and sediment-cap-limited physics examples.
+Very high `c_bar` alone is not appropriate because it also increases deposition;
+the small `L_conc` is what makes the sediment-flux cap nonlimiting here.
+
 ## Channel Footprint Rasterization
 
 The model computes a channel-scale net erosion rate:
@@ -413,6 +433,7 @@ physics_grain_fine
 physics_grain_coarse
 physics_concentration_low
 physics_concentration_high
+physics_unconstrained
 multiple_moulins_multi
 ```
 

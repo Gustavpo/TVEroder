@@ -13,6 +13,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
+from matplotlib.ticker import LogFormatterSciNotation, LogLocator
 from cmcrameri import cm as cmcra
 import numpy as np
 import xarray as xr
@@ -150,10 +151,16 @@ def get_norm(data, norm_kind):
     if positive.size == 0:
         return None, plot_data
 
-    vmin = np.nanmin(positive)
-    vmax = np.nanmax(positive)
-    if not np.isfinite(vmin) or not np.isfinite(vmax) or vmin == vmax:
+    data_min = np.nanmin(positive)
+    data_max = np.nanmax(positive)
+    if not np.isfinite(data_min) or not np.isfinite(data_max) or data_min == data_max:
         return None, plot_data
+
+    vmin = 10 ** np.floor(np.log10(data_min))
+    vmax = 10 ** np.ceil(np.log10(data_max))
+    if vmin == vmax:
+        vmin /= 10.0
+        vmax *= 10.0
 
     return LogNorm(vmin=vmin, vmax=vmax), plot_data
 
@@ -177,6 +184,10 @@ def plot_map(data, x, y, figure_spec, output_dir, formats, dpi):
     ax.set_ylabel("y (km)")
     cbar = fig.colorbar(mesh, ax=ax, pad=0.02, shrink=0.88)
     cbar.set_label(figure_spec["label"])
+    if isinstance(norm, LogNorm):
+        cbar.locator = LogLocator(base=10, subs=(1.0, 2.0, 5.0), numticks=10)
+        cbar.formatter = LogFormatterSciNotation(base=10)
+        cbar.update_ticks()
 
     for fmt in formats:
         save_kwargs = {"bbox_inches": "tight"}
