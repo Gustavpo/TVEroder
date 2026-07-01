@@ -81,6 +81,22 @@ numerics:
 
 The total modeled duration is `nsteps * dt` seconds.
 
+## Ice Thickness And Isostatic Depression
+
+Input grids are built from an initial basal topography and a simple
+one-dimensional ice profile. A local Airy-style isostatic correction depresses
+the bed under the ice load. The physically meaningful depression ratio is
+computed from the density ratio:
+
+```text
+isostatic_depression_ratio = rho_ice / rho_mantle
+```
+
+With the default values in the model configs, `rho_ice = 920 kg m-3` and
+`rho_mantle = 3300 kg m-3`, the final bed depression is about 28% of the final
+ice thickness. The code derives the internal preload factor from this ratio, so
+users should adjust the density values rather than an opaque loading constant.
+
 ## Channel Footprint Mapping
 
 The Parker-Walder erosion calculation gives a channel-scale net erosion rate.

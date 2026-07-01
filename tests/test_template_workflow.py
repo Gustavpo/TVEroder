@@ -9,6 +9,8 @@ import pytest
 import xarray as xr
 import yaml
 
+from src.utilityFunctions import getIcethickness
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_DIR = REPO_ROOT / "models" / "template"
@@ -110,6 +112,8 @@ def test_model_configs_match_required_contract():
         ("grid", "Lx"),
         ("grid", "Ly"),
         ("grid", "topo_type"),
+        ("grid", "rho_ice"),
+        ("grid", "rho_mantle"),
         ("TunnelEroder", "K1"),
         ("TunnelEroder", "K2"),
         ("TunnelEroder", "D15"),
@@ -253,6 +257,31 @@ def test_moulin_discharge_scalar_applies_to_each_moulin():
     finally:
         if model_dir.exists():
             shutil.rmtree(model_dir)
+
+
+def test_ice_loading_uses_density_ratio_for_final_depression():
+    nx = 3
+    ny = 4
+    dy = 100.0
+    Ly = 300.0
+    rho_ice = 920.0
+    rho_mantle = 3300.0
+    topography = np.zeros((ny, nx))
+
+    ice_thickness, loaded_topography = getIcethickness(
+        dy,
+        Ly,
+        nx,
+        ny,
+        topography,
+        rho_ice=rho_ice,
+        rho_mantle=rho_mantle,
+    )
+
+    active = ice_thickness > 0.0
+    depression = -loaded_topography[active]
+
+    assert np.allclose(depression / ice_thickness[active], rho_ice / rho_mantle)
 
 
 def test_moulin_discharge_list_applies_by_moulin_index():

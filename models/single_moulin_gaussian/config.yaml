@@ -5,6 +5,8 @@ grid:
   Lx: 20000
   Ly: 100000
   topo_type: 'gaussian'
+  rho_ice: 920.0      # ice density [kg m-3]
+  rho_mantle: 3300.0  # mantle density [kg m-3]
   mean: 0.0
   stdev: 5.0
 

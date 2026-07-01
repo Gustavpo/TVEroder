@@ -443,6 +443,22 @@ using:
 PYTHON_BIN=.venv/bin/python ./runmodel.sh --model <model_name> --no-inspect
 ```
 
+## Ice Loading And Isostatic Depression
+
+Input-grid generation now exposes the densities used by the simple local
+isostasy correction:
+
+```yaml
+grid:
+  rho_ice: 920.0
+  rho_mantle: 3300.0
+```
+
+The bed depression ratio is computed as `rho_ice / rho_mantle`, so the default
+final depression is about 28% of final ice thickness. The code still derives an
+internal preload factor, but users no longer see or configure the formerly
+opaque `0.4` factor directly.
+
 ## Notes For Future Work
 
 Likely next useful tasks:

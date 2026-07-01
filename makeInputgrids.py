@@ -42,6 +42,8 @@ dx = grid["dx"]
 dy = grid["dy"]
 Lx = grid["Lx"]
 Ly = grid["Ly"]
+rho_ice = grid.get("rho_ice", 920.0)
+rho_mantle = grid.get("rho_mantle", 3300.0)
 nx = int(Lx/dx+1)
 ny = int(Ly/dy+1)
 
@@ -54,8 +56,16 @@ else:
     mean = stdev = None
 topography      = getTopography(nx, ny, topotype, mean, stdev)
 
-# get ice thickness
-ice_thickness, topography_updated   = getIcethickness(dy, Ly, nx, ny, topography)
+# get ice thickness and apply local isostatic bed depression
+ice_thickness, topography_updated = getIcethickness(
+    dy,
+    Ly,
+    nx,
+    ny,
+    topography,
+    rho_ice=rho_ice,
+    rho_mantle=rho_mantle,
+)
 
 # make empty grids
 discharge       = np.zeros_like(topography)
