@@ -151,6 +151,22 @@ Run any example with:
 PYTHON_BIN=.venv/bin/python ./runmodel.sh --model <model_name>
 ```
 
+Run all discovered physics examples and generate publication figures with:
+
+```bash
+PYTHON_BIN=.venv/bin/python ./run_physics_examples.sh
+```
+
+By default this runs every `models/physics_*` directory, skips inspection, and
+writes publication figures. Useful options include:
+
+```bash
+./run_physics_examples.sh --list
+./run_physics_examples.sh --dry-run
+./run_physics_examples.sh --no-figures
+./run_physics_examples.sh --inspect
+```
+
 Publication-ready single-panel maps can be generated after a model run with:
 
 ```bash
