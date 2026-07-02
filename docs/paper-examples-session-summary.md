@@ -115,7 +115,7 @@ continue to work with the existing CLI:
 PYTHON_BIN=.venv/bin/python ./runmodel.sh --model <model_name>
 ```
 
-### `single_moulin_flat`
+### `concept_single_moulin_flat`
 
 Flat-bed single-moulin baseline. This replaced the former `experiment1` name.
 
@@ -127,20 +127,20 @@ Main characteristics:
 - `moulin_discharge: 20.0 m3/s`
 - routing: single-flow
 
-### `distributed_flat`
+### `concept_distributed_melt_flat`
 
 Flat-bed distributed water input.
 
 Main characteristics:
 
-- same large synthetic grid as `single_moulin_flat`
+- same large synthetic grid as `concept_single_moulin_flat`
 - topography: flat
 - forcing: uniform distributed surface melt over ice-covered cells
 - `surface_melt_rate: 1.0e-8 m/s`, about `0.86 mm/day`
 - total input is about `20.1 m3/s` on the current grid
 - routing: single-flow
 
-### `multiple_moulins_single`
+### `concept_multiple_moulins_d8`
 
 Four-moulin forcing with single-flow routing.
 
@@ -152,9 +152,9 @@ Main characteristics:
 - total moulin input: `80 m3/s`
 - routing: single-flow
 
-### `multiple_moulins_multi`
+### `concept_multiple_moulins_multiflow`
 
-Same forcing as `multiple_moulins_single`, but using multi-flow routing.
+Same forcing as `concept_multiple_moulins_d8`, but using multi-flow routing.
 
 Main characteristics:
 
@@ -163,7 +163,7 @@ Main characteristics:
 - total moulin input: `80 m3/s`
 - routing: multi-flow
 
-### `single_moulin_gaussian`
+### `concept_single_moulin_rough_bed`
 
 Single-moulin forcing over perturbed gaussian basal topography.
 
@@ -434,7 +434,7 @@ physics_grain_coarse
 physics_concentration_low
 physics_concentration_high
 physics_unconstrained
-multiple_moulins_multi
+concept_multiple_moulins_multiflow
 ```
 
 using:

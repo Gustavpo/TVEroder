@@ -127,13 +127,13 @@ downstream receiver path where needed.
 
 ## Paper Example Models
 
-The `models/` directory includes publication-oriented synthetic examples:
+The `models/` directory includes publication-oriented conceptual examples:
 
-- `single_moulin_flat`: flat-bed single-moulin baseline.
-- `distributed_flat`: flat-bed distributed surface melt input.
-- `multiple_moulins_single`: four moulins routed with single-flow routing.
-- `multiple_moulins_multi`: the same four moulins routed with multi-flow routing.
-- `single_moulin_gaussian`: single-moulin forcing over gaussian basal topography.
+- `concept_single_moulin_flat`: focused single-moulin forcing over a flat bed.
+- `concept_distributed_melt_flat`: distributed surface melt forcing over a flat bed.
+- `concept_multiple_moulins_d8`: multiple moulins routed with single-flow D8 routing.
+- `concept_multiple_moulins_multiflow`: the same moulins routed with multi-flow routing.
+- `concept_single_moulin_rough_bed`: focused single-moulin forcing over rough basal topography.
 
 It also includes small physics demonstration models based on the template grid:
 
