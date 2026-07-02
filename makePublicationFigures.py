@@ -170,7 +170,8 @@ def plot_map(data, x, y, figure_spec, output_dir, formats, dpi):
     cmap = figure_spec["cmap"].copy()
     cmap.set_bad("#f0f0f0")
 
-    fig, ax = plt.subplots(figsize=(4.8, 5.8), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(4.8, 5.8))
+    fig.subplots_adjust(left=0.14, right=0.82, bottom=0.10, top=0.96)
     mesh = ax.pcolormesh(
         x / 1000.0,
         y / 1000.0,
@@ -182,7 +183,7 @@ def plot_map(data, x, y, figure_spec, output_dir, formats, dpi):
     ax.set_aspect("equal")
     ax.set_xlabel("x (km)")
     ax.set_ylabel("y (km)")
-    cbar = fig.colorbar(mesh, ax=ax, pad=0.02, shrink=0.88)
+    cbar = fig.colorbar(mesh, ax=ax, pad=0.025, fraction=0.045)
     cbar.set_label(figure_spec["label"])
     if isinstance(norm, LogNorm):
         cbar.locator = LogLocator(base=10, subs=(1.0, 2.0, 5.0), numticks=10)
@@ -190,7 +191,7 @@ def plot_map(data, x, y, figure_spec, output_dir, formats, dpi):
         cbar.update_ticks()
 
     for fmt in formats:
-        save_kwargs = {"bbox_inches": "tight"}
+        save_kwargs = {}
         if fmt == "png":
             save_kwargs["dpi"] = dpi
         fig.savefig(output_dir / f"{figure_spec['name']}.{fmt}", **save_kwargs)
