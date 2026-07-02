@@ -113,10 +113,25 @@ FIGURES = [
     },
 ]
 
+MODEL_GROUP_PREFIXES = {
+    "conceptual": "concept_",
+    "physics": "physics_",
+}
+
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True, help="Model name under models/")
+    parser.add_argument(
+        "--model",
+        action="append",
+        help="Model name under models/. May be supplied more than once.",
+    )
+    parser.add_argument(
+        "--group",
+        action="append",
+        choices=tuple(MODEL_GROUP_PREFIXES),
+        help="Generate figures for a model group. May be supplied more than once.",
+    )
     parser.add_argument("--time-index", type=int, default=-1, help="Output time index for 3D output")
     parser.add_argument("--dpi", type=int, default=600, help="PNG resolution")
     parser.add_argument(
@@ -126,7 +141,31 @@ def parse_args():
         dest="formats",
         help="Output format. May be supplied more than once. Defaults to png and pdf.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if not args.model and not args.group:
+        parser.error("at least one --model or --group is required")
+    return args
+
+
+def discover_group_models(group):
+    prefix = MODEL_GROUP_PREFIXES[group]
+    return sorted(
+        model_dir.name
+        for model_dir in Path("models").glob(f"{prefix}*")
+        if (model_dir / "config.yaml").is_file()
+    )
+
+
+def get_selected_models(args):
+    models = []
+    for model in args.model or []:
+        if model not in models:
+            models.append(model)
+    for group in args.group or []:
+        for model in discover_group_models(group):
+            if model not in models:
+                models.append(model)
+    return models
 
 
 def get_plot_array(dataset, variable, time_index):
@@ -199,11 +238,8 @@ def plot_map(data, x, y, figure_spec, output_dir, formats, dpi):
     plt.close(fig)
 
 
-def main():
-    args = parse_args()
-    formats = args.formats or ["png", "pdf"]
-
-    model_dir = Path("models") / args.model
+def write_publication_figures(model, formats, time_index, dpi):
+    model_dir = Path("models") / model
     config_path = model_dir / "config.yaml"
     if not config_path.is_file():
         raise FileNotFoundError(f"Missing model config: {config_path}")
@@ -236,13 +272,21 @@ def main():
         elif figure_spec["source"] == "derived":
             data = hydraulic_head
         elif figure_spec["source"] == "output":
-            data = get_plot_array(output, figure_spec["variable"], args.time_index)
+            data = get_plot_array(output, figure_spec["variable"], time_index)
         else:
             raise ValueError(f"Unsupported figure source: {figure_spec['source']}")
 
-        plot_map(data, x, y, figure_spec, publication_dir, formats, args.dpi)
+        plot_map(data, x, y, figure_spec, publication_dir, formats, dpi)
 
     print(f"Wrote publication figures to {publication_dir}")
+
+
+def main():
+    args = parse_args()
+    formats = args.formats or ["png", "pdf"]
+
+    for model in get_selected_models(args):
+        write_publication_figures(model, formats, args.time_index, args.dpi)
 
 
 if __name__ == "__main__":

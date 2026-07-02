@@ -473,6 +473,41 @@ def test_publication_figure_workflow_writes_individual_maps():
             assert (publication_dir / f"{stem}.pdf").exists()
 
 
+def test_publication_figure_workflow_accepts_multiple_models():
+    model_names = ["concept_test_publication_a", "concept_test_publication_b"]
+    model_dirs = []
+    try:
+        for model_name in model_names:
+            model_dir = copy_model_fixture(TEMPLATE_DIR, model_name)
+            model_dirs.append(model_dir)
+            run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
+            run_command([sys.executable, "makeMeltwater.py"], cwd=model_dir)
+            run_command([sys.executable, "runmodel.py", "--model", model_name])
+
+        run_command(
+            [
+                sys.executable,
+                "makePublicationFigures.py",
+                "--model",
+                model_names[0],
+                "--model",
+                model_names[1],
+                "--format",
+                "png",
+            ]
+        )
+
+        for model_dir in model_dirs:
+            publication_dir = model_dir / "output" / "publication"
+            assert (publication_dir / "01_input_topography.png").exists()
+            assert (publication_dir / "11_output_erosion_depth.png").exists()
+            assert not (publication_dir / "01_input_topography.pdf").exists()
+    finally:
+        for model_dir in model_dirs:
+            if model_dir.exists():
+                shutil.rmtree(model_dir)
+
+
 @pytest.mark.parametrize(
     ("print_all_time_steps", "expected_dims"),
     [
@@ -488,7 +523,7 @@ def test_template_output_shapes(print_all_time_steps, expected_dims):
         {
             "numerics": {
                 "print_all_time_steps": print_all_time_steps,
-                    "nsteps": nsteps,
+                "nsteps": nsteps,
             }
         },
     )

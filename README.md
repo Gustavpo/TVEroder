@@ -167,10 +167,34 @@ writes publication figures. Useful options include:
 ./run_physics_examples.sh --inspect
 ```
 
+Run all discovered conceptual examples and generate publication figures with:
+
+```bash
+PYTHON_BIN=.venv/bin/python ./run_conceptual_examples.sh
+```
+
+By default this runs every `models/concept_*` directory, skips inspection, and
+writes publication figures. Useful options include:
+
+```bash
+./run_conceptual_examples.sh --list
+./run_conceptual_examples.sh --dry-run
+./run_conceptual_examples.sh --no-figures
+./run_conceptual_examples.sh --inspect
+```
+
 Publication-ready single-panel maps can be generated after a model run with:
 
 ```bash
 .venv/bin/python makePublicationFigures.py --model <model_name>
+```
+
+The same script can generate figures for all conceptual or physics examples
+that already have model output:
+
+```bash
+.venv/bin/python makePublicationFigures.py --group conceptual
+.venv/bin/python makePublicationFigures.py --group physics
 ```
 
 Figures are written as PNG and PDF files to:
