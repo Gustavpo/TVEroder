@@ -14,6 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import BoundaryNorm, ListedColormap, LogNorm
 from matplotlib.ticker import LogFormatterSciNotation, LogLocator
+from matplotlib.transforms import Bbox
 from cmcrameri import cm as cmcra
 import numpy as np
 import xarray as xr
@@ -113,13 +114,17 @@ FIGURES = [
         "variable": "erosion_depth",
         "label": "Cumulative erosion depth (m)",
         "profile_label": "Erosion depth (m)",
-        "cmap": ListedColormap(
-            ["#050505", "#253494", "#2c7fb8", "#41b6c4", "#a1dab4", "#fdae61", "#b2182b"]
-        ),
-        "norm": "discrete_bounds",
-        "bounds": [0.0, 1.0e-2, 1.0e-1, 1.0, 5.0, 20.0, 50.0, 100.0],
-        "ticks": [1.0e-2, 1.0e-1, 1.0, 5.0, 20.0, 50.0, 100.0],
-        "ticklabels": ["$10^{-2}$", "$10^{-1}$", "$1$", "$5$", "$20$", "$50$", "$100$"],
+        "cmap": cmcra.batlow,
+        "norm": "log_positive",
+        "flow_capture_style": {
+            "cmap": ListedColormap(
+                ["#050505", "#253494", "#2c7fb8", "#41b6c4", "#a1dab4", "#fdae61", "#b2182b"]
+            ),
+            "norm": "discrete_bounds",
+            "bounds": [0.0, 1.0e-2, 1.0e-1, 1.0, 5.0, 20.0, 50.0, 100.0],
+            "ticks": [1.0e-2, 1.0e-1, 1.0, 5.0, 20.0, 50.0, 100.0],
+            "ticklabels": ["$10^{-2}$", "$10^{-1}$", "$1$", "$5$", "$20$", "$50$", "$100$"],
+        },
     },
 ]
 
@@ -134,11 +139,22 @@ MODEL_GROUP_PREFIXES = {
 }
 MAX_LOG_DECADES = 6
 PROFILE_PANEL_MODEL = "concept_flow_capture_time_evolution"
+DISTRIBUTED_MELT_MODEL = "concept_distributed_melt_flat"
 PROFILE_PANEL_VARIABLES = {
     "subglacial_discharge",
     "erosion_depth",
 }
 PROFILE_PANEL_Y_KM = [15.0, 25.0, 35.0]
+REGULAR_CONCEPTUAL_FIGSIZE = (3.2, 5.8)
+REGULAR_CONCEPTUAL_ADJUST = {
+    "left": 0.13,
+    "right": 0.74,
+    "bottom": 0.10,
+    "top": 0.96,
+}
+REGULAR_CONCEPTUAL_BBOX = Bbox.from_bounds(0.745, 0.17, 2.34, 5.50)
+FLOW_CAPTURE_PROFILE_BBOX = Bbox.from_bounds(2.45, 0.25, 3.20, 6.55)
+FLOW_CAPTURE_MAP_BBOX = Bbox.from_bounds(1.60, 0.15, 3.05, 5.60)
 
 
 def parse_args():
@@ -292,6 +308,28 @@ def should_add_profile_panel(model, figure_spec):
     )
 
 
+def is_regular_conceptual_model(model):
+    return model.startswith("concept_") and model != PROFILE_PANEL_MODEL
+
+
+def get_model_figure_spec(model, figure_spec):
+    if model == PROFILE_PANEL_MODEL and "flow_capture_style" in figure_spec:
+        return {**figure_spec, **figure_spec["flow_capture_style"]}
+    if (
+        model == DISTRIBUTED_MELT_MODEL
+        and figure_spec.get("variable") == "subglacial_discharge"
+    ):
+        return {
+            **figure_spec,
+            "cmap": ListedColormap(["#050505", "#3b0f70", "#2c7fb8", "#41ab5d", "#fdae61"]),
+            "norm": "discrete_bounds",
+            "bounds": [0.0, 1.0e-2, 2.5e-2, 5.0e-2, 7.5e-2, 1.0e-1],
+            "ticks": [1.0e-2, 2.5e-2, 5.0e-2, 7.5e-2, 1.0e-1],
+            "ticklabels": ["$0.01$", "$0.025$", "$0.05$", "$0.075$", "$0.1$"],
+        }
+    return figure_spec
+
+
 def get_profile_rows(y, profile_y_km=PROFILE_PANEL_Y_KM):
     y_km = y / 1000.0
     return [(target_y, int(np.argmin(np.abs(y_km - target_y)))) for target_y in profile_y_km]
@@ -333,6 +371,8 @@ def plot_map(
     moulin_overlay=None,
     output_name=None,
     profile_panel=False,
+    regular_conceptual_layout=False,
+    flow_capture_layout=False,
 ):
     norm, plot_data = get_plot_style(data, figure_spec)
     cmap = figure_spec["cmap"].copy()
@@ -347,9 +387,15 @@ def plot_map(
         )
         fig.subplots_adjust(left=0.16, right=0.82, bottom=0.11, top=0.96)
     else:
-        fig, ax = plt.subplots(figsize=(4.8, 5.8))
+        if regular_conceptual_layout:
+            fig, ax = plt.subplots(figsize=REGULAR_CONCEPTUAL_FIGSIZE)
+        else:
+            fig, ax = plt.subplots(figsize=(4.8, 5.8))
         profile_ax = None
-        fig.subplots_adjust(left=0.14, right=0.82, bottom=0.10, top=0.96)
+        if regular_conceptual_layout:
+            fig.subplots_adjust(**REGULAR_CONCEPTUAL_ADJUST)
+        else:
+            fig.subplots_adjust(left=0.14, right=0.82, bottom=0.10, top=0.96)
 
     mesh = ax.pcolormesh(
         x / 1000.0,
@@ -360,11 +406,15 @@ def plot_map(
         norm=norm,
     )
     ax.set_aspect("equal")
+    if regular_conceptual_layout:
+        ax.set_anchor("W")
     if profile_panel:
         ax.tick_params(labelbottom=False)
     else:
         ax.set_xlabel("x (km)")
     ax.set_ylabel("y (km)")
+    if regular_conceptual_layout:
+        ax.yaxis.labelpad = -2.0
     if moulin_overlay is not None:
         moulin_x, moulin_y = moulin_overlay
         ax.scatter(
@@ -397,6 +447,12 @@ def plot_map(
         save_kwargs = {}
         if fmt == "png":
             save_kwargs["dpi"] = dpi
+        if regular_conceptual_layout:
+            save_kwargs["bbox_inches"] = REGULAR_CONCEPTUAL_BBOX
+        elif flow_capture_layout and profile_panel:
+            save_kwargs["bbox_inches"] = FLOW_CAPTURE_PROFILE_BBOX
+        elif flow_capture_layout:
+            save_kwargs["bbox_inches"] = FLOW_CAPTURE_MAP_BBOX
         fig.savefig(output_dir / f"{output_name or figure_spec['name']}.{fmt}", **save_kwargs)
 
     plt.close(fig)
@@ -430,7 +486,8 @@ def write_publication_figures(model, formats, time_index, dpi):
     x = np.arange(int(grid["Lx"] / grid["dx"] + 1)) * grid["dx"]
     y = np.arange(int(grid["Ly"] / grid["dy"] + 1)) * grid["dy"]
 
-    for figure_spec in FIGURES:
+    for base_figure_spec in FIGURES:
+        figure_spec = get_model_figure_spec(model, base_figure_spec)
         if figure_spec["source"] == "input":
             data = xr.open_dataarray(input_dir / paths[figure_spec["path_key"]]).values
         elif figure_spec["source"] == "derived":
@@ -451,6 +508,8 @@ def write_publication_figures(model, formats, time_index, dpi):
             dpi,
             moulin_overlay,
             profile_panel=should_add_profile_panel(model, figure_spec),
+            regular_conceptual_layout=is_regular_conceptual_model(model),
+            flow_capture_layout=model == PROFILE_PANEL_MODEL,
         )
 
     print(f"Wrote publication figures to {publication_dir}")
@@ -477,7 +536,8 @@ def write_time_panel_figures(model, formats, panel_count, dpi):
     time_indices = get_time_panel_indices(output, panel_count)
     x = np.arange(int(grid["Lx"] / grid["dx"] + 1)) * grid["dx"]
     y = np.arange(int(grid["Ly"] / grid["dy"] + 1)) * grid["dy"]
-    for figure_spec in FIGURES:
+    for base_figure_spec in FIGURES:
+        figure_spec = get_model_figure_spec(model, base_figure_spec)
         if figure_spec.get("variable") not in TIME_PANEL_VARIABLES:
             continue
         for old_file in publication_dir.glob(f"{figure_spec['name']}_t*.png"):
@@ -485,7 +545,8 @@ def write_time_panel_figures(model, formats, panel_count, dpi):
         for old_file in publication_dir.glob(f"{figure_spec['name']}_t*.pdf"):
             old_file.unlink()
 
-    for figure_spec in FIGURES:
+    for base_figure_spec in FIGURES:
+        figure_spec = get_model_figure_spec(model, base_figure_spec)
         if figure_spec.get("variable") not in TIME_PANEL_VARIABLES:
             continue
         for time_index in time_indices:
@@ -504,6 +565,8 @@ def write_time_panel_figures(model, formats, panel_count, dpi):
                 moulin_overlay,
                 output_name=output_name,
                 profile_panel=should_add_profile_panel(model, figure_spec),
+                regular_conceptual_layout=is_regular_conceptual_model(model),
+                flow_capture_layout=model == PROFILE_PANEL_MODEL,
             )
 
     print(f"Wrote time-panel publication figures to {publication_dir}")

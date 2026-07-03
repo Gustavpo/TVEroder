@@ -15,11 +15,13 @@ from matplotlib.colors import BoundaryNorm, LogNorm
 from makePublicationFigures import (
     MAX_LOG_DECADES,
     get_moulin_overlay,
+    get_model_figure_spec,
     get_norm,
     get_plot_style,
     get_time_output_label,
     get_time_panel_indices,
     get_profile_rows,
+    is_regular_conceptual_model,
     should_add_profile_panel,
 )
 from src.utilityFunctions import getIcethickness, getTopography
@@ -722,6 +724,41 @@ def test_profile_panel_only_applies_to_flow_capture_outputs():
         "concept_flow_capture_time_evolution",
         {"variable": "width"},
     )
+
+
+def test_regular_conceptual_layout_excludes_flow_capture_and_physics():
+    assert is_regular_conceptual_model("concept_single_moulin_flat")
+    assert is_regular_conceptual_model("concept_multiple_moulins_multiflow_rough_bed")
+    assert not is_regular_conceptual_model("concept_flow_capture_time_evolution")
+    assert not is_regular_conceptual_model("physics_width_wide")
+
+
+def test_flow_capture_erosion_depth_uses_model_specific_style():
+    base_spec = {
+        "variable": "erosion_depth",
+        "norm": "log_positive",
+        "flow_capture_style": {"norm": "discrete_bounds", "bounds": [0.0, 1.0]},
+    }
+
+    assert get_model_figure_spec("concept_single_moulin_flat", base_spec)["norm"] == "log_positive"
+    flow_capture_spec = get_model_figure_spec("concept_flow_capture_time_evolution", base_spec)
+    assert flow_capture_spec["norm"] == "discrete_bounds"
+    assert flow_capture_spec["bounds"] == [0.0, 1.0]
+
+
+def test_distributed_melt_discharge_uses_model_specific_style():
+    base_spec = {
+        "variable": "subglacial_discharge",
+        "norm": "discrete_bounds",
+        "bounds": [0.0, 1.0e-2, 1.0e-1, 1.0, 5.0, 20.0],
+    }
+
+    default_spec = get_model_figure_spec("concept_single_moulin_flat", base_spec)
+    distributed_spec = get_model_figure_spec("concept_distributed_melt_flat", base_spec)
+
+    assert default_spec["bounds"][-1] == 20.0
+    assert distributed_spec["bounds"][-1] == 1.0e-1
+    assert distributed_spec["ticklabels"][-1] == "$0.1$"
 
 
 def test_profile_rows_use_nearest_y_coordinates():
