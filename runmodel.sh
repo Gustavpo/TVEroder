@@ -7,10 +7,16 @@ usage() {
     echo "   or: $0 --model <model_name>"
     echo "Options:"
     echo "  --no-inspect    Skip inspectModel.py even if numerics.inspect is true"
+    echo "  --output-mode <final|all|interval>"
+    echo "                  Override numerics.output_mode for this run"
+    echo "  --output-interval <N>"
+    echo "                  Save every Nth model step when output mode is interval"
 }
 
 MODEL=""
 NO_INSPECT=false
+OUTPUT_MODE=""
+OUTPUT_INTERVAL=""
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -24,6 +30,22 @@ while [ "$#" -gt 0 ]; do
             ;;
         --no-inspect)
             NO_INSPECT=true
+            ;;
+        --output-mode)
+            shift
+            if [ -z "$1" ]; then
+                usage
+                exit 1
+            fi
+            OUTPUT_MODE="$1"
+            ;;
+        --output-interval)
+            shift
+            if [ -z "$1" ]; then
+                usage
+                exit 1
+            fi
+            OUTPUT_INTERVAL="$1"
             ;;
         --*)
             usage
@@ -79,7 +101,14 @@ cd "$MODEL_DIR"
 cd "$BASE_DIR"
 
 # Step 4: run model
-"$PYTHON_BIN" runmodel.py --model "$MODEL"
+runmodel_args=(runmodel.py --model "$MODEL")
+if [ -n "$OUTPUT_MODE" ]; then
+    runmodel_args+=(--output-mode "$OUTPUT_MODE")
+fi
+if [ -n "$OUTPUT_INTERVAL" ]; then
+    runmodel_args+=(--output-interval "$OUTPUT_INTERVAL")
+fi
+"$PYTHON_BIN" "${runmodel_args[@]}"
 
 # Step 5: inspect model
 if [ "$INSPECT" = true ]; then

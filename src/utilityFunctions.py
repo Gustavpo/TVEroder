@@ -1,6 +1,7 @@
 import numpy as np
 
-def getTopography(nx, ny, Type, mean=None, stdev=None):
+
+def getTopography(nx, ny, Type, mean=None, stdev=None, dx=1.0, dy=1.0, config=None):
 
     if Type == 'gaussian':
         if mean is None or stdev is None:
@@ -10,10 +11,45 @@ def getTopography(nx, ny, Type, mean=None, stdev=None):
         topography = np.random.normal(mean, stdev, size=(ny, nx))
     elif Type == 'flat':
         topography = np.zeros((ny,nx))
+    elif Type == 'two_trough':
+        topography = getTwoTroughTopography(nx, ny, dx, dy, config or {})
     else:
-        print('Error: topography can be Type *gaussian* or *flat*')
+        raise ValueError('topography can be Type *gaussian*, *flat*, or *two_trough*')
 
     return topography
+
+
+def getTwoTroughTopography(nx, ny, dx, dy, config):
+    x = np.arange(nx) * dx
+    y = np.arange(ny) * dy
+    X, Y = np.meshgrid(x, y)
+
+    center_x = config.get("trough_center_x", x[-1] / 2.0)
+    start_y = config.get("trough_start_y", 0.0)
+    spacing = config.get("trough_spacing", 3500.0)
+    divergence_length = config.get("trough_divergence_length", 25000.0)
+    width = config.get("trough_width", 700.0)
+    depth_1 = config.get("trough_depth_1", 8.0)
+    depth_2 = config.get("trough_depth_2", 7.0)
+    roughness = config.get("trough_roughness", 0.0)
+    seed = config.get("trough_seed", 0)
+
+    downstream_distance = np.maximum(Y - start_y, 0.0)
+    divergence = 1.0 - np.exp(-downstream_distance / divergence_length)
+    amplitude_taper = 1.0 - np.exp(-downstream_distance / (0.25 * divergence_length))
+
+    center_1 = center_x - 0.5 * spacing * divergence
+    center_2 = center_x + 0.5 * spacing * divergence
+    trough_1 = -depth_1 * amplitude_taper * np.exp(-((X - center_1) ** 2) / (2.0 * width ** 2))
+    trough_2 = -depth_2 * amplitude_taper * np.exp(-((X - center_2) ** 2) / (2.0 * width ** 2))
+    topography = trough_1 + trough_2
+
+    if roughness > 0.0:
+        rng = np.random.default_rng(seed)
+        topography += rng.normal(0.0, roughness, size=(ny, nx))
+
+    return topography
+
 
 def getIcethickness(dy, Ly, nx, ny, topography, rho_ice=920.0, rho_mantle=3300.0):
 

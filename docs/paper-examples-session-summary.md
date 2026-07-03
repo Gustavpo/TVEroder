@@ -163,6 +163,22 @@ Main characteristics:
 - total moulin input: `80 m3/s`
 - routing: multi-flow
 
+### `concept_multiple_moulins_multiflow_rough_bed`
+
+Same four-moulin multi-flow forcing as `concept_multiple_moulins_multiflow`,
+but over perturbed gaussian basal topography.
+
+Main characteristics:
+
+- same large synthetic grid
+- topography: gaussian
+- `mean: 0.0`
+- `stdev: 5.0`
+- four fixed moulins
+- `moulin_discharge: 20.0 m3/s` per moulin
+- total moulin input: `80 m3/s`
+- routing: multi-flow
+
 ### `concept_single_moulin_rough_bed`
 
 Single-moulin forcing over perturbed gaussian basal topography.
@@ -175,6 +191,29 @@ Main characteristics:
 - `stdev: 5.0`
 - one moulin with `20.0 m3/s`
 - routing: single-flow
+
+### `concept_flow_capture_time_evolution`
+
+Single-moulin multi-flow experiment over a synthetic two-trough bed designed to
+test whether erosion feedback can capture flow into one path and abandon a
+formerly active path.
+
+Main characteristics:
+
+- grid: `12 km x 40 km`, `dx = dy = 100 m`
+- topography: `two_trough`
+- troughs diverge downstream from the moulin position
+- one moulin at `(6000, 5000) m`
+- `moulin_discharge: 20.0 m3/s`
+- routing: multi-flow
+- `c_bar: 0.02`
+- `Wmax: 1000`
+- `L_conc: 500 m`
+- `nsteps: 5000`
+- `dt: 3600 s`
+- `output_mode: interval`
+- `output_interval: 50`
+- final output step is also saved
 
 ## Physics Demonstration Models
 
@@ -401,7 +440,9 @@ The test suite was expanded to cover:
 - distributed `surface_melt_rate`,
 - wide-channel grid redistribution,
 - exact centerline equality to `e_net_max`,
-- routing-path orientation mode.
+- routing-path orientation mode,
+- sparse interval output and shell-script output-mode overrides,
+- publication time-panel selection from saved model steps.
 
 Latest validation command:
 
@@ -412,7 +453,7 @@ Latest validation command:
 Latest result:
 
 ```text
-15 passed, 1 warning
+28 passed, 1 warning
 ```
 
 Known warning:

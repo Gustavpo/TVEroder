@@ -9,7 +9,20 @@ import pytest
 import xarray as xr
 import yaml
 
-from src.utilityFunctions import getIcethickness
+import matplotlib
+from matplotlib.colors import BoundaryNorm, LogNorm
+
+from makePublicationFigures import (
+    MAX_LOG_DECADES,
+    get_moulin_overlay,
+    get_norm,
+    get_plot_style,
+    get_time_output_label,
+    get_time_panel_indices,
+    get_profile_rows,
+    should_add_profile_panel,
+)
+from src.utilityFunctions import getIcethickness, getTopography
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -284,6 +297,33 @@ def test_ice_loading_uses_density_ratio_for_final_depression():
     assert np.allclose(depression / ice_thickness[active], rho_ice / rho_mantle)
 
 
+def test_two_trough_topography_creates_diverging_bed_lows():
+    dx = dy = 100.0
+    nx = 121
+    ny = 401
+    config = {
+        "trough_center_x": 6000.0,
+        "trough_start_y": 5000.0,
+        "trough_depth_1": 8.0,
+        "trough_depth_2": 7.0,
+        "trough_width": 700.0,
+        "trough_spacing": 3500.0,
+        "trough_divergence_length": 12000.0,
+        "trough_roughness": 0.0,
+    }
+
+    topography = getTopography(nx, ny, "two_trough", dx=dx, dy=dy, config=config)
+    downstream_row = topography[int(30000.0 / dy)]
+    left_window = downstream_row[int(2500.0 / dx):int(6000.0 / dx)]
+    right_window = downstream_row[int(6000.0 / dx):int(9500.0 / dx)]
+
+    assert topography.shape == (ny, nx)
+    assert np.min(left_window) < -4.0
+    assert np.min(right_window) < -4.0
+    assert downstream_row[int(6000.0 / dx)] > np.min(left_window)
+    assert downstream_row[int(6000.0 / dx)] > np.min(right_window)
+
+
 def test_moulin_discharge_list_applies_by_moulin_index():
     model_name = "_test_moulin_list_discharge"
     xvals = [200, 400, 600]
@@ -448,6 +488,57 @@ def test_runmodel_sh_inspects_all_time_step_output():
             shutil.rmtree(model_dir)
 
 
+def test_runmodel_interval_output_saves_sparse_steps_and_final():
+    model_name = "_test_interval_output_template"
+    nsteps = 5
+    output = run_model_workflow(
+        TEMPLATE_DIR,
+        model_name,
+        {
+            "numerics": {
+                "nsteps": nsteps,
+                "output_mode": "interval",
+                "output_interval": 2,
+                "print_all_time_steps": False,
+            }
+        },
+    )
+
+    for _, output_path in output:
+        ds = xr.open_dataset(output_path)
+        assert ds.sizes["time"] == 3
+        assert ds["model_step"].values.tolist() == [0, 2, 4]
+        assert ds["time"].values.tolist() == [0, 2, 4]
+
+
+def test_runmodel_sh_output_mode_final_overrides_interval_config():
+    model_name = "_test_output_mode_override"
+    model_dir = copy_model_fixture(
+        TEMPLATE_DIR,
+        model_name,
+        {
+            "numerics": {
+                "nsteps": 4,
+                "output_mode": "interval",
+                "output_interval": 1,
+            }
+        },
+    )
+    try:
+        run_command(
+            ["./runmodel.sh", "--model", model_name, "--output-mode", "final", "--no-inspect"],
+            env={"PYTHON_BIN": sys.executable},
+        )
+
+        output_path = model_dir / "output" / "outputfile.nc"
+        with xr.open_dataset(output_path) as ds:
+            assert "time" not in ds.sizes
+            assert ds["net_change"].dims == ("y", "x")
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
 def test_publication_figure_workflow_writes_individual_maps():
     model_name = "_test_publication_template"
     expected_stems = {
@@ -506,6 +597,137 @@ def test_publication_figure_workflow_accepts_multiple_models():
         for model_dir in model_dirs:
             if model_dir.exists():
                 shutil.rmtree(model_dir)
+
+
+def test_publication_time_panel_writes_selected_time_maps():
+    model_name = "_test_publication_time_panel"
+    for model_dir, _ in run_model_workflow(
+        TEMPLATE_DIR,
+        model_name,
+        {
+            "numerics": {
+                "nsteps": 4,
+                "print_all_time_steps": True,
+            }
+        },
+    ):
+        run_command(
+            [
+                sys.executable,
+                "makePublicationFigures.py",
+                "--model",
+                model_name,
+                "--time-panel",
+                "3",
+                "--format",
+                "png",
+            ]
+        )
+
+        publication_dir = model_dir / "output" / "publication_time"
+        stale_file = publication_dir / "05_output_subglacial_discharge_t999.png"
+        stale_file.touch()
+        run_command(
+            [
+                sys.executable,
+                "makePublicationFigures.py",
+                "--model",
+                model_name,
+                "--time-panel",
+                "3",
+                "--format",
+                "png",
+            ]
+        )
+
+        for stem in {
+            "05_output_subglacial_discharge_t00000",
+            "05_output_subglacial_discharge_t00001",
+            "05_output_subglacial_discharge_t00003",
+            "11_output_erosion_depth_t00000",
+            "11_output_erosion_depth_t00001",
+            "11_output_erosion_depth_t00003",
+        }:
+            assert (publication_dir / f"{stem}.png").exists()
+        assert not stale_file.exists()
+
+
+def test_publication_log_norm_ignores_numerical_tails():
+    data = np.array([1.0e-80, 1.0e-6, 1.0e-3, 20.0])
+
+    norm, _ = get_norm(data, "log_positive")
+
+    assert isinstance(norm, LogNorm)
+    assert norm.vmin == norm.vmax / (10 ** MAX_LOG_DECADES)
+
+
+def test_publication_log_norm_allows_variable_decade_range():
+    data = np.array([1.0e-80, 1.0e-2, 1.0, 20.0])
+
+    norm, _ = get_norm(data, "log_positive", max_log_decades=4)
+
+    assert isinstance(norm, LogNorm)
+    assert norm.vmin == norm.vmax / 1.0e4
+
+
+def test_publication_discharge_style_uses_discrete_bounds():
+    figure_spec = {
+        "norm": "discrete_bounds",
+        "cmap": matplotlib.colormaps["viridis"],
+        "bounds": [0.0, 1.0e-2, 1.0e-1, 1.0, 5.0, 20.0],
+    }
+    data = np.array([0.0, 1.0e-3, 1.0, 10.0])
+
+    norm, plot_data = get_plot_style(data, figure_spec)
+
+    assert isinstance(norm, BoundaryNorm)
+    assert np.allclose(plot_data, data)
+
+
+def test_publication_discharge_map_uses_moulin_overlay():
+    config = {
+        "meltwater": {
+            "surface_input_type": "moulin",
+            "moulin_position_x": [100.0, 200.0],
+            "moulin_position_y": [300.0, 400.0],
+        }
+    }
+    figure_spec = {"name": "05_output_subglacial_discharge"}
+
+    overlay = get_moulin_overlay(config, figure_spec)
+
+    assert np.allclose(overlay[0], [100.0, 200.0])
+    assert np.allclose(overlay[1], [300.0, 400.0])
+    assert get_moulin_overlay(config, {"name": "01_input_topography"}) is None
+
+
+def test_time_panel_indices_are_equally_spaced():
+    dataset = xr.Dataset(coords={"time": np.arange(200)})
+
+    assert get_time_panel_indices(dataset, 4) == [0, 66, 132, 199]
+
+
+def test_time_output_label_uses_saved_model_step_when_available():
+    dataset = xr.Dataset(coords={"time": [0, 100, 200], "model_step": ("time", [0, 50, 100])})
+
+    assert get_time_output_label(dataset, 2) == 100
+
+
+def test_profile_panel_only_applies_to_flow_capture_outputs():
+    figure_spec = {"variable": "erosion_depth"}
+
+    assert should_add_profile_panel("concept_flow_capture_time_evolution", figure_spec)
+    assert not should_add_profile_panel("concept_single_moulin_rough_bed", figure_spec)
+    assert not should_add_profile_panel(
+        "concept_flow_capture_time_evolution",
+        {"variable": "width"},
+    )
+
+
+def test_profile_rows_use_nearest_y_coordinates():
+    y = np.array([0.0, 10000.0, 15100.0, 24900.0, 35100.0])
+
+    assert get_profile_rows(y, [15.0, 25.0, 35.0]) == [(15.0, 2), (25.0, 3), (35.0, 4)]
 
 
 @pytest.mark.parametrize(

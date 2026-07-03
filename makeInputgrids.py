@@ -54,7 +54,7 @@ if topotype == "gaussian":
     stdev = grid["stdev"]
 else:
     mean = stdev = None
-topography      = getTopography(nx, ny, topotype, mean, stdev)
+topography = getTopography(nx, ny, topotype, mean, stdev, dx=dx, dy=dy, config=grid)
 
 # get ice thickness and apply local isostatic bed depression
 ice_thickness, topography_updated = getIcethickness(

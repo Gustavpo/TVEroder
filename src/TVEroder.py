@@ -241,7 +241,7 @@ def get_channel_orientation_vectors(
 
 
 
-def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None):
+def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None, saved_step_indices=None):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
@@ -272,7 +272,9 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         channel_orientation: method for orienting channel-width transects
         orientation_downstream_cells: downstream receiver cells used for fallback/path orientation
         diagnosticsFlag: plot diagnostics figures
+        print_all_time_steps: write time-indexed output instead of final state only
         diagnostics_dir: directory where diagnostics figures are written
+        saved_step_indices: model step indices to write when print_all_time_steps is true
 
     Returns:
         output: dictionary with output arrays
@@ -295,13 +297,18 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
     deposition_rate = np.zeros_like(topo)
 
     if print_all_time_steps:
-        erosion_rate_out = np.zeros((nsteps, ny, nx))
-        deposition_rate_out = np.zeros((nsteps, ny, nx))
-        net_change_out = np.zeros((nsteps, ny, nx))
-        erosion_depth_out = np.zeros((nsteps, ny, nx))
-        subglacial_discharge_out = np.zeros((nsteps, ny, nx))
-        slope_out = np.zeros((nsteps, ny, nx))
-        width_out = np.zeros((nsteps, ny, nx))
+        if saved_step_indices is None:
+            saved_step_indices = np.arange(nsteps, dtype=int)
+        saved_step_indices = np.asarray(saved_step_indices, dtype=int)
+        save_index_by_step = {step: index for index, step in enumerate(saved_step_indices)}
+        n_saved_steps = len(saved_step_indices)
+        erosion_rate_out = np.zeros((n_saved_steps, ny, nx))
+        deposition_rate_out = np.zeros((n_saved_steps, ny, nx))
+        net_change_out = np.zeros((n_saved_steps, ny, nx))
+        erosion_depth_out = np.zeros((n_saved_steps, ny, nx))
+        subglacial_discharge_out = np.zeros((n_saved_steps, ny, nx))
+        slope_out = np.zeros((n_saved_steps, ny, nx))
+        width_out = np.zeros((n_saved_steps, ny, nx))
 
     print(f"Starting time loop... {nsteps} steps (with dt = {dt} s)")
     last_printed = -1
@@ -515,13 +522,15 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
             print(f"Progress: {last_printed * 25} %")
 
         if print_all_time_steps:
-            erosion_rate_out[num, :, :] = erosion_rate
-            deposition_rate_out[num, :, :] = deposition_rate
-            net_change_out[num, :, :] = final_erosion
-            erosion_depth_out[num, :, :] = erosion_depth
-            subglacial_discharge_out[num, :, :] = subglacial_discharge
-            slope_out[num, :, :] = slope_along_line
-            width_out[num, :, :] = width
+            save_index = save_index_by_step.get(num)
+            if save_index is not None:
+                erosion_rate_out[save_index, :, :] = erosion_rate
+                deposition_rate_out[save_index, :, :] = deposition_rate
+                net_change_out[save_index, :, :] = final_erosion
+                erosion_depth_out[save_index, :, :] = erosion_depth
+                subglacial_discharge_out[save_index, :, :] = subglacial_discharge
+                slope_out[save_index, :, :] = slope_along_line
+                width_out[save_index, :, :] = width
         
         else:
             if num == nsteps - 1:

@@ -53,6 +53,27 @@ a single run, use:
 ./runmodel.sh --model template --no-inspect
 ```
 
+Model output can be controlled from `models/<model_name>/config.yaml` with:
+
+```yaml
+numerics:
+  output_mode: final      # final, all, or interval
+  output_interval: 50     # required only for interval output
+```
+
+`final` writes only the final model state as 2D grids. `all` writes every model
+step with a `time` dimension. `interval` writes every `output_interval` steps
+and always includes the final step, which is useful for long time-evolution
+examples. The older `print_all_time_steps` flag is still recognized when
+`output_mode` is not set.
+
+For a single run, the shell script can override the config:
+
+```bash
+./runmodel.sh --model template --output-mode interval --output-interval 50
+./runmodel.sh --model template --output-mode final
+```
+
 The equivalent manual steps are:
 
 ```bash
@@ -133,7 +154,9 @@ The `models/` directory includes publication-oriented conceptual examples:
 - `concept_distributed_melt_flat`: distributed surface melt forcing over a flat bed.
 - `concept_multiple_moulins_d8`: multiple moulins routed with single-flow D8 routing.
 - `concept_multiple_moulins_multiflow`: the same moulins routed with multi-flow routing.
+- `concept_multiple_moulins_multiflow_rough_bed`: multiple moulins routed with multi-flow routing over rough basal topography.
 - `concept_single_moulin_rough_bed`: focused single-moulin forcing over rough basal topography.
+- `concept_flow_capture_time_evolution`: single moulin over a two-trough bed designed to test flow capture through erosion feedback.
 
 It also includes small physics demonstration models based on the template grid:
 
@@ -197,10 +220,24 @@ that already have model output:
 .venv/bin/python makePublicationFigures.py --group physics
 ```
 
+For models that write time-dependent output with `output_mode: all` or
+`output_mode: interval`, generate time-evolution discharge and erosion-depth
+maps with:
+
+```bash
+.venv/bin/python makePublicationFigures.py --model <model_name> --time-panel 4
+```
+
 Figures are written as PNG and PDF files to:
 
 ```text
 models/<model_name>/output/publication/
+```
+
+Time-evolution figures are written to:
+
+```text
+models/<model_name>/output/publication_time/
 ```
 
 If `numerics.diagnostics` is set to `true` in `models/template/config.yaml`,
