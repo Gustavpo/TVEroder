@@ -98,9 +98,16 @@ Numerical time control is configured with:
 numerics:
   nsteps: 10  # number of model time steps
   dt: 1       # seconds per time step
+  maintain_fixed_ice_surface: true
 ```
 
 The total modeled duration is `nsteps * dt` seconds.
+
+By default, `maintain_fixed_ice_surface` is true. When erosion lowers the bed,
+the local ice thickness increases by the same amount before hydraulic potential
+is recalculated. This keeps the prescribed upper ice surface fixed during a run.
+Set it to false only for diagnostic comparisons that intentionally keep the
+initial ice thickness unchanged.
 
 ## Ice Thickness And Isostatic Depression
 

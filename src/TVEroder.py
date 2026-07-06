@@ -241,7 +241,7 @@ def get_channel_orientation_vectors(
 
 
 
-def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None, saved_step_indices=None):
+def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None, saved_step_indices=None, maintain_fixed_ice_surface=True):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
@@ -275,6 +275,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         print_all_time_steps: write time-indexed output instead of final state only
         diagnostics_dir: directory where diagnostics figures are written
         saved_step_indices: model step indices to write when print_all_time_steps is true
+        maintain_fixed_ice_surface: increase local ice thickness by bed erosion depth
 
     Returns:
         output: dictionary with output arrays
@@ -513,6 +514,8 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         erosion_depth += dz
 
         topo = topo - dz
+        if maintain_fixed_ice_surface:
+            ice_thickness = ice_thickness + dz
         phi = rho_water*g*topo + k*rho_ice*g*ice_thickness
 
         progress = int(100 * (num + 1) / nsteps)

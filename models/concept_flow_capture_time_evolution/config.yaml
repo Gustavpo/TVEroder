@@ -46,9 +46,10 @@ meltwater:
 # Numerical parameters
 numerics:
   nsteps: 20000
-  dt: 3600
+  dt: 21600
   output_mode: interval
   output_interval: 200
+  maintain_fixed_ice_surface: true
   print_all_time_steps: false
   diagnostics: false
   inspect: true

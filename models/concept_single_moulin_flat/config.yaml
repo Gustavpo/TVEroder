@@ -38,6 +38,7 @@ meltwater:
 numerics:
   nsteps: 10
   dt: 1
+  maintain_fixed_ice_surface: true
   print_all_time_steps: false
   diagnostics: true
   inspect: true

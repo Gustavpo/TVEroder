@@ -39,6 +39,7 @@ meltwater:
 numerics:
   nsteps: 1
   dt: 1
+  maintain_fixed_ice_surface: true # keep ice-surface elevation fixed as bed erosion increases ice thickness
   print_all_time_steps: false
   diagnostics: true
   inspect: true

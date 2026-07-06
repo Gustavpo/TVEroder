@@ -119,6 +119,7 @@ output_mode, saved_step_indices = get_saved_step_indices(
 
 diagnostics_flag = numerics.get("diagnostics", False)
 diagnostics_dir = outputfolder / "diagnostics"
+maintain_fixed_ice_surface = numerics.get("maintain_fixed_ice_surface", True)
 
 # --- GET INITIAL HYDRAULIC POTENTIAL ---
 phi, hhead = getHydraulicHead(data['icethickness'], data['topography'], k)
@@ -136,7 +137,8 @@ output = TunnelEroder(nsteps, dt,
                       nx, ny, dx, dy, Lx, Ly, 
                       subglacial_water_flux, subglacial_discharge, data['topography'], data['icethickness'], 
                       flow_router_tunnel, channel_orientation, orientation_downstream_cells,
-                      diagnostics_flag, print_all_time_steps, diagnostics_dir, saved_step_indices)
+                      diagnostics_flag, print_all_time_steps, diagnostics_dir, saved_step_indices,
+                      maintain_fixed_ice_surface)
 
 if saved_step_indices is not None:
     time = saved_step_indices * dt
