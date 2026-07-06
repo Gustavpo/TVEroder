@@ -142,6 +142,7 @@ FIGURES = [
 TIME_PANEL_VARIABLES = {
     "subglacial_discharge",
     "erosion_depth",
+    "net_change",
 }
 
 MODEL_GROUP_PREFIXES = {
