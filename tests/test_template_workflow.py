@@ -16,6 +16,7 @@ from makePublicationFigures import (
     FIGURES,
     MAX_LOG_DECADES,
     DEPOSITION_COMPARISON_MODELS,
+    apply_output_data_style,
     get_deposition_comparison_signed_limits,
     get_moulin_overlay,
     get_model_figure_spec,
@@ -774,6 +775,43 @@ def test_distributed_melt_discharge_uses_model_specific_style():
     assert default_spec["bounds"][-1] == 20.0
     assert distributed_spec["bounds"][-1] == 1.0e-1
     assert distributed_spec["ticklabels"][-1] == "$0.1$"
+
+
+def test_positive_net_change_uses_positive_log_style():
+    base_spec = {
+        "variable": "net_change",
+        "norm": "symlog_signed",
+        "cmap": object(),
+    }
+    data = np.array([[0.0, 1.0e-8], [1.0e-7, 1.0e-6]])
+
+    figure_spec = apply_output_data_style(base_spec, data)
+
+    assert figure_spec["norm"] == "log_positive"
+    assert figure_spec["cmap"] is not base_spec["cmap"]
+
+
+def test_signed_net_change_keeps_symlog_style():
+    base_spec = {
+        "variable": "net_change",
+        "norm": "symlog_signed",
+        "cmap": object(),
+    }
+    data = np.array([[0.0, 1.0e-8], [-1.0e-7, 1.0e-6]])
+
+    assert apply_output_data_style(base_spec, data) is base_spec
+
+
+def test_shared_signed_net_change_limit_keeps_symlog_style():
+    base_spec = {
+        "variable": "net_change",
+        "norm": "symlog_signed",
+        "cmap": object(),
+        "signed_log_limit": 1.0e-4,
+    }
+    data = np.array([[0.0, 1.0e-8], [1.0e-7, 1.0e-6]])
+
+    assert apply_output_data_style(base_spec, data) is base_spec
 
 
 def test_profile_rows_use_nearest_y_coordinates():

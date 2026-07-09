@@ -483,6 +483,28 @@ def use_signed_erosion_depth_style(figure_spec, data):
     }
 
 
+def use_positive_net_change_style(figure_spec, data):
+    if figure_spec.get("variable") != "net_change":
+        return figure_spec
+    if figure_spec["norm"] != "symlog_signed":
+        return figure_spec
+    if figure_spec.get("signed_log_limit") is not None:
+        return figure_spec
+    if np.any(np.asarray(data) < 0):
+        return figure_spec
+    return {
+        **figure_spec,
+        "cmap": cmcra.batlow,
+        "norm": "log_positive",
+    }
+
+
+def apply_output_data_style(figure_spec, data):
+    figure_spec = use_signed_erosion_depth_style(figure_spec, data)
+    figure_spec = use_positive_net_change_style(figure_spec, data)
+    return figure_spec
+
+
 def get_time_panel_figure_spec(output, time_indices, figure_spec):
     if figure_spec["norm"] != "symlog_signed":
         return figure_spec
@@ -660,7 +682,7 @@ def write_publication_figures(model, formats, time_index, dpi, shared_signed_lim
             data = hydraulic_head
         elif figure_spec["source"] == "output":
             data = get_plot_array(output, figure_spec["variable"], time_index)
-            figure_spec = use_signed_erosion_depth_style(figure_spec, data)
+            figure_spec = apply_output_data_style(figure_spec, data)
         else:
             raise ValueError(f"Unsupported figure source: {figure_spec['source']}")
 
@@ -727,15 +749,15 @@ def write_time_panel_figures(model, formats, panel_count, dpi, shared_signed_lim
             continue
         for time_index in time_indices:
             data = get_plot_array(output, figure_spec["variable"], time_index)
-            figure_spec = use_signed_erosion_depth_style(figure_spec, data)
+            plot_figure_spec = apply_output_data_style(figure_spec, data)
             time_label = get_time_output_label(output, time_index)
-            output_name = f"{figure_spec['name']}_t{time_label:05d}"
-            moulin_overlay = get_moulin_overlay(config, figure_spec)
+            output_name = f"{plot_figure_spec['name']}_t{time_label:05d}"
+            moulin_overlay = get_moulin_overlay(config, plot_figure_spec)
             plot_map(
                 data,
                 x,
                 y,
-                figure_spec,
+                plot_figure_spec,
                 publication_dir,
                 formats,
                 dpi,
