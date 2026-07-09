@@ -28,7 +28,11 @@ from makePublicationFigures import (
     is_regular_conceptual_model,
     should_add_profile_panel,
 )
-from src.TVEroder import apply_bed_change
+from src.TVEroder import (
+    accumulate_cell_contributions,
+    apply_bed_change,
+    combine_grid_changes,
+)
 from src.utilityFunctions import getIcethickness, getTopography
 
 
@@ -852,6 +856,74 @@ def test_deposition_behavior_invalid_mode_fails_clearly():
             dt,
             "invalid_mode",
         )
+
+
+def test_deposition_behavior_zero_deposition_uses_old_max_positive_combiner():
+    change_flat = np.zeros(1)
+    accumulate_cell_contributions(
+        change_flat,
+        np.array([0]),
+        np.array([1.0e-6]),
+        "zero_deposition",
+    )
+    accumulate_cell_contributions(
+        change_flat,
+        np.array([0]),
+        np.array([-1.0e-5]),
+        "zero_deposition",
+    )
+
+    assert change_flat[0] == pytest.approx(1.0e-6)
+
+
+@pytest.mark.parametrize("deposition_mode", ["cap_initial_bed", "allow_aggradation"])
+def test_deposition_behavior_signed_modes_sum_repeated_cell_contributions(deposition_mode):
+    change_flat = np.zeros(1)
+    accumulate_cell_contributions(
+        change_flat,
+        np.array([0]),
+        np.array([1.0e-6]),
+        deposition_mode,
+    )
+    accumulate_cell_contributions(
+        change_flat,
+        np.array([0]),
+        np.array([-1.0e-5]),
+        deposition_mode,
+    )
+
+    assert change_flat[0] == pytest.approx(-9.0e-6)
+
+
+def test_deposition_behavior_zero_deposition_combines_narrow_and_wide_as_max_positive():
+    narrow_scaled = np.array([[1.0e-6, -1.0e-5]])
+    narrow_mask = np.array([[True, True]])
+    neighbor_change = np.array([[-1.0e-5, 2.0e-6]])
+
+    final_change = combine_grid_changes(
+        narrow_scaled,
+        narrow_mask,
+        neighbor_change,
+        "zero_deposition",
+    )
+
+    assert np.allclose(final_change, [[1.0e-6, 2.0e-6]])
+
+
+@pytest.mark.parametrize("deposition_mode", ["cap_initial_bed", "allow_aggradation"])
+def test_deposition_behavior_signed_modes_sum_narrow_and_wide_changes(deposition_mode):
+    narrow_scaled = np.array([[1.0e-6, -1.0e-5]])
+    narrow_mask = np.array([[True, True]])
+    neighbor_change = np.array([[-1.0e-5, 2.0e-6]])
+
+    final_change = combine_grid_changes(
+        narrow_scaled,
+        narrow_mask,
+        neighbor_change,
+        deposition_mode,
+    )
+
+    assert np.allclose(final_change, [[-9.0e-6, -8.0e-6]])
 
 
 def test_deposition_behavior_physics_models_exercise_all_modes():

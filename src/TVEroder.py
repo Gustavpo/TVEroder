@@ -270,6 +270,27 @@ def apply_bed_change(topo, initial_topo, final_change, dt, deposition_mode):
     return topo_new, applied_dz
 
 
+def accumulate_cell_contributions(change_flat, flat_idx, contribution, deposition_mode):
+    """Accumulate repeated contributions to raster cells for one timestep."""
+    if deposition_mode == "zero_deposition":
+        np.maximum.at(change_flat, flat_idx, np.maximum(contribution, 0.0))
+    else:
+        np.add.at(change_flat, flat_idx, contribution)
+
+
+def combine_grid_changes(narrow_scaled, narrow_mask, neighbor_change, deposition_mode):
+    """Combine sub-grid narrow-channel and rasterized wide-channel changes."""
+    final_change = np.zeros_like(narrow_scaled)
+    if deposition_mode == "zero_deposition":
+        narrow_positive = np.zeros_like(narrow_scaled)
+        narrow_positive[narrow_mask] = np.maximum(narrow_scaled[narrow_mask], 0.0)
+        return np.maximum(narrow_positive, np.maximum(neighbor_change, 0.0))
+
+    final_change[narrow_mask] += narrow_scaled[narrow_mask]
+    final_change += neighbor_change
+    return final_change
+
+
 def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, eta, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None, saved_step_indices=None, maintain_fixed_ice_surface=True, deposition_mode="cap_initial_bed"):
     
     """
@@ -483,8 +504,6 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         x0 = grid_x[0, 0]
         y0 = grid_y[0, 0]
 
-        final_change = np.zeros_like(topo)
-
         net_erosion = np.minimum(erosion_rate - deposition_rate, subglacial_discharge * c_bar / (eta * half_width * 2 * L_conc * (1 - poro)))
         net_erosion[~np.isfinite(net_erosion)] = 0.0
 
@@ -502,8 +521,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
 
             net_erosion_wide = net_erosion.ravel()[wide_idx]  # (Nw,)
 
-            neighbor_erosion_max_flat = np.zeros(ny * nx, dtype=net_erosion.dtype)
-            neighbor_erosion_abs_flat = np.zeros(ny * nx, dtype=net_erosion.dtype)
+            neighbor_change_flat = np.zeros(ny * nx, dtype=net_erosion.dtype)
             for transect_id, (x_start, y_start, x_stop, y_stop) in enumerate(zip(x1w, y1w, x2w, y2w)):
                 flat_idx, weights = rasterize_segment_overlap_weights(
                     x_start, y_start, x_stop, y_stop, nx, ny, dx, dy, x0, y0
@@ -511,19 +529,19 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
                 if flat_idx.size == 0:
                     continue
                 contribution = net_erosion_wide[transect_id] * weights
-                abs_contribution = np.abs(contribution)
-                replace_mask = abs_contribution > neighbor_erosion_abs_flat[flat_idx]
-                if np.any(replace_mask):
-                    replace_idx = flat_idx[replace_mask]
-                    neighbor_erosion_max_flat[replace_idx] = contribution[replace_mask]
-                    neighbor_erosion_abs_flat[replace_idx] = abs_contribution[replace_mask]
-            neighbor_erosion_max = neighbor_erosion_max_flat.reshape(ny, nx)
+                accumulate_cell_contributions(
+                    neighbor_change_flat,
+                    flat_idx,
+                    contribution,
+                    deposition_mode,
+                )
+            neighbor_change = neighbor_change_flat.reshape(ny, nx)
 
-            
+
         else:
-            neighbor_erosion_max = np.zeros_like(net_erosion)
+            neighbor_change = np.zeros_like(net_erosion)
 
-        neighbor_erosion_max[~np.isfinite(neighbor_erosion_max)] = 0.0
+        neighbor_change[~np.isfinite(neighbor_change)] = 0.0
 
         # === NARROW CELLS: scale erosion to conserve volume when applied as cell-average ===
 
@@ -540,10 +558,12 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
 
         narrow_scaled[~np.isfinite(narrow_scaled)] = 0.0
 
-        # === Combine: retain the signed contribution with the largest magnitude ===
-        final_change[narrow_mask] = narrow_scaled[narrow_mask]
-        replace_mask = np.abs(neighbor_erosion_max) > np.abs(final_change)
-        final_change[replace_mask] = neighbor_erosion_max[replace_mask]
+        final_change = combine_grid_changes(
+            narrow_scaled,
+            narrow_mask,
+            neighbor_change,
+            deposition_mode,
+        )
         # clean any bad values
         final_change[~np.isfinite(final_change)] = 0.0
 
