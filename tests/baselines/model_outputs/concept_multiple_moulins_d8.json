@@ -1,0 +1,94 @@
+{
+  "config_sha256": "3dfcb452054ddd84142c3c474d66ba2bbc1c823479230f4f091364664665ecd3",
+  "dims": {
+    "x": 201,
+    "y": 1001
+  },
+  "model": "concept_multiple_moulins_d8",
+  "variables": {
+    "deposition_rate": {
+      "count": 201201,
+      "finite_count": 201201,
+      "l2_norm": 0.016392958414154536,
+      "max": 0.0003545691610727431,
+      "mean": 4.2807018729894255e-06,
+      "min": 0.0,
+      "negative_count": 0,
+      "positive_count": 2800,
+      "sum": 0.8612814975473454,
+      "zero_count": 198401
+    },
+    "erosion_depth": {
+      "count": 201201,
+      "finite_count": 201201,
+      "l2_norm": 0.0003284979570080548,
+      "max": 3.931076086871599e-06,
+      "mean": 1.5453475844331669e-07,
+      "min": 0.0,
+      "negative_count": 0,
+      "positive_count": 9576,
+      "sum": 0.03109254793355376,
+      "zero_count": 191625
+    },
+    "erosion_rate": {
+      "count": 201201,
+      "finite_count": 201201,
+      "l2_norm": 0.02459305725000772,
+      "max": 0.006006561919721012,
+      "mean": 4.653937397080982e-06,
+      "min": 0.0,
+      "negative_count": 0,
+      "positive_count": 2800,
+      "sum": 0.9363768582300906,
+      "zero_count": 198401
+    },
+    "net_change": {
+      "count": 201201,
+      "finite_count": 201201,
+      "l2_norm": 3.284980997079553e-05,
+      "max": 3.9310756250188206e-07,
+      "mean": 1.5453507776691e-08,
+      "min": 0.0,
+      "negative_count": 0,
+      "positive_count": 9576,
+      "sum": 0.0031092612181780055,
+      "zero_count": 191625
+    },
+    "slope": {
+      "count": 201201,
+      "finite_count": 198801,
+      "l2_norm": 1.3888677530424085,
+      "max": 0.04764425570684179,
+      "mean": 0.0020985920939971016,
+      "min": 0.0010658911572967611,
+      "negative_count": 0,
+      "positive_count": 198801,
+      "sum": 417.2022068787178,
+      "zero_count": 0
+    },
+    "subglacial_discharge": {
+      "count": 201201,
+      "finite_count": 201201,
+      "l2_norm": 1059.0561835898982,
+      "max": 20.0,
+      "mean": 0.2787262488755026,
+      "min": 0.0,
+      "negative_count": 0,
+      "positive_count": 2804,
+      "sum": 56080.0,
+      "zero_count": 198397
+    },
+    "width": {
+      "count": 201201,
+      "finite_count": 198801,
+      "l2_norm": 44159.27973338791,
+      "max": 1000.0,
+      "mean": 11.69711011854043,
+      "min": 0.0,
+      "negative_count": 0,
+      "positive_count": 2800,
+      "sum": 2325397.188675956,
+      "zero_count": 196001
+    }
+  }
+}

@@ -305,6 +305,12 @@ From the repository root, with the virtual environment activated:
 python -m pytest -q
 ```
 
+The default test command runs the fast test suite. This includes:
+
+- workflow and plotting smoke tests in `tests/test_template_workflow.py`;
+- frozen numerical-regression tests for the physics examples and the short
+  conceptual examples in `tests/test_model_regression.py`.
+
 To run only the template workflow smoke tests:
 
 ```bash
@@ -322,3 +328,30 @@ models/_test_*/
 ```
 
 These are ignored by Git.
+
+The numerical-regression tests compare new model outputs against frozen
+baselines in:
+
+```text
+tests/baselines/
+```
+
+The stored baselines include compact JSON output summaries, compressed NumPy
+arrays for the main output fields, and selected CSV profiles for the long
+flow-capture model. NetCDF output files are not stored as baselines.
+
+The long `concept_flow_capture_time_evolution` regression is marked as slow and
+is skipped by the default test command. Run it explicitly with:
+
+```bash
+python -m pytest -m slow tests/test_model_regression.py
+```
+
+After an intentional physics or model-configuration change, regenerate the
+frozen baselines from the current model outputs with:
+
+```bash
+python freezeModelBaselines.py --group all
+```
+
+Review the resulting changes under `tests/baselines/` before committing them.
