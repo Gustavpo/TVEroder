@@ -41,6 +41,7 @@ with open(f"config.yaml", "r") as f:
     numerics = config["numerics"]
     params_erosion = config["TunnelEroder"]
     params_melt = config["meltwater"]
+    paths = config["paths"]
 
 topography = xr.open_dataarray('input/input_topography.nc').values
 icethickness = xr.open_dataarray('input/input_icethickness.nc').values
@@ -71,7 +72,8 @@ flow_router_melt = params_melt["FlowRouter"]
 # --- NUMERICAL PARAMETERS ---
 nsteps = numerics["nsteps"]
 dt = numerics["dt"]
-inspection_dir = Path("output") / "inspection"
+output_dir = Path(paths.get("output_folder", "output"))
+inspection_dir = output_dir / "inspection"
 inspection_dir.mkdir(parents=True, exist_ok=True)
 
 # --- GET INITIAL HYDRAULIC POTENTIAL ---
@@ -163,7 +165,7 @@ plt.close(fig)
 # In[4]:
 
 
-output = xr.open_dataset('output/outputfile.nc')
+output = xr.open_dataset(output_dir / 'outputfile.nc')
 if "time" in output.dims:
     print(f"Inspecting final output time step: {output.sizes['time'] - 1}")
 erosion_rate           = get_plot_array(output, "erosion_rate")

@@ -1,0 +1,66 @@
+# Model grid settings
+grid:
+  dx: 100.0
+  dy: 100.0
+  Lx: 12000
+  Ly: 40000
+  topo_type: 'two_trough'
+  rho_ice: 920.0      # ice density [kg m-3]
+  rho_mantle: 3300.0  # mantle density [kg m-3]
+  trough_center_x: 6000.0
+  trough_start_y: 5000.0
+  trough_depth_1: 8.0
+  trough_depth_2: 6.0
+  trough_width: 700.0
+  trough_spacing: 3500.0
+  trough_divergence_length: 40000.0
+  trough_roughness: 0.25
+  trough_seed: 3
+
+# Physical parameters
+TunnelEroder:
+  K1: 0.1
+  K2: 6
+  D15: 0.1e-3 #15th percentile grain-size diameter
+  rho_s: 2650 #sediment density
+  f_cc: 0.07 #channel roughness
+  k: 0.925
+  c_bar: 0.02
+  Wmax: 1000
+  L_conc: 500.0
+  poro: 0.4
+  FlowRouter: 'multi'
+  channel_orientation: 'routing_path'
+  orientation_downstream_cells: 1
+
+meltwater:
+  surface_input_type: 'moulin'
+  surface_distribution: 'fixed'
+  number_of_moulins: 1
+  moulin_position_x: [6000]
+  moulin_position_y: [5000]
+  bmr: 0.0
+  moulin_discharge: 20.0 # m3/s per moulin
+  FlowRouter: 'multi'
+
+# Numerical parameters
+numerics:
+  nsteps: 20000
+  dt: 21600
+  output_mode: interval
+  output_interval: 200
+  maintain_fixed_ice_surface: true
+  deposition_mode: "cap_initial_bed"
+  print_all_time_steps: false
+  diagnostics: false
+  inspect: true
+
+# Filepaths
+paths:
+  input_discharge: "input_discharge.nc"
+  input_topography: "input_topography.nc"
+  input_icethickness: "input_icethickness.nc"
+  input_bmeltrate: "input_bmeltrate.nc"
+  Input_smeltrate: "input_smeltrate.nc"
+  input_D15: "input_D15.nc"
+  output_folder: "output"

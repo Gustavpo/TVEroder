@@ -29,6 +29,7 @@ TunnelEroder:
   Wmax: 1000
   L_conc: 500.0
   poro: 0.4
+  eta: 1.0
   FlowRouter: 'multi'
   channel_orientation: 'routing_path'
   orientation_downstream_cells: 1
@@ -50,6 +51,7 @@ numerics:
   output_mode: interval
   output_interval: 200
   maintain_fixed_ice_surface: true
+  deposition_mode: "zero_deposition"
   print_all_time_steps: false
   diagnostics: false
   inspect: true

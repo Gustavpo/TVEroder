@@ -330,7 +330,7 @@ net_erosion = min(E - D, e_net_max)
 where:
 
 ```text
-e_net_max = Q * c_bar / (W * L_conc * (1 - poro))
+e_net_max = Q * c_bar / (eta * W * L_conc * (1 - poro))
 ```
 
 This channel-scale rate must be mapped onto the regular raster grid before bed

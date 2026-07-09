@@ -12,8 +12,8 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
-from matplotlib.colors import BoundaryNorm, ListedColormap, LogNorm
-from matplotlib.ticker import LogFormatterSciNotation, LogLocator
+from matplotlib.colors import BoundaryNorm, ListedColormap, LogNorm, SymLogNorm
+from matplotlib.ticker import FuncFormatter, LogFormatterSciNotation, LogLocator
 from matplotlib.transforms import Bbox
 from cmcrameri import cm as cmcra
 import numpy as np
@@ -105,8 +105,9 @@ FIGURES = [
         "source": "output",
         "variable": "net_change",
         "label": "Grid-applied net erosion (m s$^{-1}$)",
-        "cmap": cmcra.batlow,
-        "norm": "log_positive",
+        "cmap": cmcra.vik,
+        "norm": "symlog_signed",
+        "linthresh": 1.0e-8,
     },
     {
         "name": "11_output_erosion_depth",
@@ -129,12 +130,13 @@ FIGURES = [
                     "#d73027",
                     "#b2182b",
                     "#800026",
+                    "#4d0018",
                 ]
             ),
             "norm": "discrete_bounds",
-            "bounds": [0.0, 1.0e-2, 1.0e-1, 1.0, 5.0, 20.0, 50.0, 100.0, 200.0, 400.0, 600.0],
-            "ticks": [1.0e-2, 1.0e-1, 1.0, 5.0, 20.0, 50.0, 100.0, 200.0, 400.0, 600.0],
-            "ticklabels": ["$10^{-2}$", "$10^{-1}$", "$1$", "$5$", "$20$", "$50$", "$100$", "$200$", "$400$", "$600$"],
+            "bounds": [0.0, 1.0e-2, 1.0e-1, 1.0, 5.0, 20.0, 50.0, 100.0, 200.0, 400.0, 600.0, 2000.0],
+            "ticks": [1.0e-2, 1.0e-1, 1.0, 5.0, 20.0, 50.0, 100.0, 200.0, 400.0, 600.0, 2000.0],
+            "ticklabels": ["$10^{-2}$", "$10^{-1}$", "$1$", "$5$", "$20$", "$50$", "$100$", "$200$", "$400$", "$600$", "$2000$"],
         },
     },
 ]
@@ -152,6 +154,12 @@ MODEL_GROUP_PREFIXES = {
 MAX_LOG_DECADES = 6
 PROFILE_PANEL_MODEL = "concept_flow_capture_time_evolution"
 DISTRIBUTED_MELT_MODEL = "concept_distributed_melt_flat"
+DEPOSITION_COMPARISON_MODELS = (
+    "physics_deposition_zero",
+    "physics_deposition_cap_initial_bed",
+    "physics_deposition_allow_aggradation",
+)
+DEPOSITION_COMPARISON_VARIABLES = {"net_change", "erosion_depth"}
 PROFILE_PANEL_VARIABLES = {
     "subglacial_discharge",
     "erosion_depth",
@@ -196,6 +204,10 @@ def parse_args():
         dest="formats",
         help="Output format. May be supplied more than once. Defaults to png and pdf.",
     )
+    parser.add_argument(
+        "--output-folder",
+        help="Override paths.output_folder when reading model output and writing figures.",
+    )
     args = parser.parse_args()
     if not args.model and not args.group:
         parser.error("at least one --model or --group is required")
@@ -225,6 +237,38 @@ def get_selected_models(args):
     return models
 
 
+def get_model_output_path(model, output_folder_override=None):
+    model_dir = Path("models") / model
+    config_path = model_dir / "config.yaml"
+    if not config_path.is_file():
+        raise FileNotFoundError(f"Missing model config: {config_path}")
+    with config_path.open("r") as f:
+        config = yaml.safe_load(f)
+    output_dir = model_dir / (output_folder_override or config["paths"].get("output_folder", "output"))
+    return output_dir / "outputfile.nc"
+
+
+def get_deposition_comparison_signed_limits(selected_models):
+    if not any(model in DEPOSITION_COMPARISON_MODELS for model in selected_models):
+        return {}
+
+    limits = {}
+    for variable in DEPOSITION_COMPARISON_VARIABLES:
+        values = []
+        for model in DEPOSITION_COMPARISON_MODELS:
+            output_path = get_model_output_path(model)
+            if not output_path.is_file():
+                continue
+            with xr.open_dataset(output_path) as output:
+                if variable in output:
+                    values.append(output[variable].values)
+        if values:
+            limit = get_signed_log_limit(np.concatenate([value.ravel() for value in values]))
+            if limit is not None:
+                limits[variable] = limit
+    return limits
+
+
 def get_plot_array(dataset, variable, time_index):
     data = dataset[variable]
     if "time" in data.dims:
@@ -250,11 +294,38 @@ def get_time_output_label(dataset, time_index):
     return time_index
 
 
-def get_norm(data, norm_kind, max_log_decades=MAX_LOG_DECADES):
+def get_signed_log_limit(data):
+    finite = np.asarray(data, dtype=float)
+    finite = finite[np.isfinite(finite)]
+    if finite.size == 0:
+        return None
+    data_max = np.nanmax(np.abs(finite))
+    if not np.isfinite(data_max) or data_max == 0:
+        return None
+    return 10 ** np.ceil(np.log10(data_max))
+
+
+def get_norm(
+    data,
+    norm_kind,
+    max_log_decades=MAX_LOG_DECADES,
+    linthresh=None,
+    signed_log_limit=None,
+):
     if norm_kind == "linear":
         return None, data
 
     plot_data = np.array(data, dtype=float, copy=True)
+    if norm_kind == "symlog_signed":
+        vmax = signed_log_limit
+        if vmax is None:
+            vmax = get_signed_log_limit(plot_data)
+        if vmax is None:
+            return None, plot_data
+        if linthresh is None:
+            linthresh = max(vmax / (10 ** max_log_decades), 1.0e-12)
+        return SymLogNorm(linthresh=linthresh, vmin=-vmax, vmax=vmax, base=10), plot_data
+
     if norm_kind in {"log_positive", "linear_positive"}:
         plot_data[plot_data <= 0] = np.nan
 
@@ -289,13 +360,40 @@ def get_plot_style(data, figure_spec):
         return norm, plot_data
 
     max_log_decades = figure_spec.get("log_decades", MAX_LOG_DECADES)
-    return get_norm(data, figure_spec["norm"], max_log_decades)
+    return get_norm(
+        data,
+        figure_spec["norm"],
+        max_log_decades,
+        figure_spec.get("linthresh"),
+        figure_spec.get("signed_log_limit"),
+    )
 
 
 def configure_log_colorbar(cbar, norm, max_log_decades):
     cbar.locator = LogLocator(base=10, subs=(1.0,), numticks=max_log_decades + 2)
     cbar.formatter = LogFormatterSciNotation(base=10)
     cbar.update_ticks()
+
+
+def configure_symlog_colorbar(cbar, norm):
+    vmax = max(abs(norm.vmin), abs(norm.vmax))
+    if vmax <= 0:
+        return
+    max_exponent = int(np.floor(np.log10(vmax)))
+    min_exponent = int(np.ceil(np.log10(norm.linthresh)))
+    positive_ticks = [10.0**exponent for exponent in range(min_exponent, max_exponent + 1)]
+    ticks = [-tick for tick in reversed(positive_ticks)] + [0.0] + positive_ticks
+    cbar.set_ticks(ticks)
+    cbar.formatter = FuncFormatter(format_power_of_ten_tick)
+    cbar.update_ticks()
+
+
+def format_power_of_ten_tick(value, _pos=None):
+    if value == 0:
+        return "$0$"
+    sign = "-" if value < 0 else ""
+    exponent = int(np.round(np.log10(abs(value))))
+    return rf"${sign}10^{{{exponent}}}$"
 
 
 def get_moulin_overlay(config, figure_spec):
@@ -324,9 +422,37 @@ def is_regular_conceptual_model(model):
     return model.startswith("concept_") and model != PROFILE_PANEL_MODEL
 
 
-def get_model_figure_spec(model, figure_spec):
+def apply_deposition_comparison_limit(model, figure_spec, shared_signed_limits):
+    variable = figure_spec.get("variable")
+    if (
+        model in DEPOSITION_COMPARISON_MODELS
+        and variable in DEPOSITION_COMPARISON_VARIABLES
+        and variable in shared_signed_limits
+    ):
+        return {**figure_spec, "signed_log_limit": shared_signed_limits[variable]}
+    return figure_spec
+
+
+def get_model_figure_spec(model, figure_spec, shared_signed_limits=None):
+    shared_signed_limits = shared_signed_limits or {}
     if model == PROFILE_PANEL_MODEL and "flow_capture_style" in figure_spec:
-        return {**figure_spec, **figure_spec["flow_capture_style"]}
+        return apply_deposition_comparison_limit(
+            model,
+            {**figure_spec, **figure_spec["flow_capture_style"]},
+            shared_signed_limits,
+        )
+    if (
+        model.startswith("physics_deposition_")
+        and figure_spec.get("variable") == "erosion_depth"
+    ):
+        return apply_deposition_comparison_limit(model, {
+            **figure_spec,
+            "label": "Cumulative bed change (m)",
+            "profile_label": "Bed change (m)",
+            "cmap": cmcra.vik,
+            "norm": "symlog_signed",
+            "linthresh": 1.0e-8,
+        }, shared_signed_limits)
     if (
         model == DISTRIBUTED_MELT_MODEL
         and figure_spec.get("variable") == "subglacial_discharge"
@@ -339,7 +465,33 @@ def get_model_figure_spec(model, figure_spec):
             "ticks": [1.0e-2, 2.5e-2, 5.0e-2, 7.5e-2, 1.0e-1],
             "ticklabels": ["$0.01$", "$0.025$", "$0.05$", "$0.075$", "$0.1$"],
         }
-    return figure_spec
+    return apply_deposition_comparison_limit(model, figure_spec, shared_signed_limits)
+
+
+def use_signed_erosion_depth_style(figure_spec, data):
+    if figure_spec.get("variable") != "erosion_depth":
+        return figure_spec
+    if not np.any(np.asarray(data) < 0):
+        return figure_spec
+    return {
+        **figure_spec,
+        "label": "Cumulative bed change (m)",
+        "profile_label": "Bed change (m)",
+        "cmap": cmcra.vik,
+        "norm": "symlog_signed",
+        "linthresh": 1.0e-8,
+    }
+
+
+def get_time_panel_figure_spec(output, time_indices, figure_spec):
+    if figure_spec["norm"] != "symlog_signed":
+        return figure_spec
+
+    data = output[figure_spec["variable"]].isel(time=time_indices).values
+    signed_log_limit = get_signed_log_limit(data)
+    if signed_log_limit is None:
+        return figure_spec
+    return {**figure_spec, "signed_log_limit": signed_log_limit}
 
 
 def get_profile_rows(y, profile_y_km=PROFILE_PANEL_Y_KM):
@@ -443,6 +595,8 @@ def plot_map(
     if isinstance(norm, LogNorm):
         max_log_decades = figure_spec.get("log_decades", MAX_LOG_DECADES)
         configure_log_colorbar(cbar, norm, max_log_decades)
+    elif isinstance(norm, SymLogNorm):
+        configure_symlog_colorbar(cbar, norm)
     elif isinstance(norm, BoundaryNorm):
         cbar.set_ticks(figure_spec["ticks"])
         cbar.ax.set_yticklabels(figure_spec["ticklabels"])
@@ -470,14 +624,11 @@ def plot_map(
     plt.close(fig)
 
 
-def write_publication_figures(model, formats, time_index, dpi):
+def write_publication_figures(model, formats, time_index, dpi, shared_signed_limits=None, output_folder_override=None):
     model_dir = Path("models") / model
     config_path = model_dir / "config.yaml"
     if not config_path.is_file():
         raise FileNotFoundError(f"Missing model config: {config_path}")
-
-    publication_dir = model_dir / "output" / "publication"
-    publication_dir.mkdir(parents=True, exist_ok=True)
 
     with config_path.open("r") as f:
         config = yaml.safe_load(f)
@@ -486,7 +637,10 @@ def write_publication_figures(model, formats, time_index, dpi):
     paths = config["paths"]
     k = config["TunnelEroder"]["k"]
     input_dir = model_dir / "input"
-    output_path = model_dir / "output" / "outputfile.nc"
+    output_dir = model_dir / (output_folder_override or paths.get("output_folder", "output"))
+    publication_dir = output_dir / "publication"
+    publication_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / "outputfile.nc"
     if not output_path.is_file():
         raise FileNotFoundError(f"Missing model output: {output_path}")
 
@@ -499,13 +653,14 @@ def write_publication_figures(model, formats, time_index, dpi):
     y = np.arange(int(grid["Ly"] / grid["dy"] + 1)) * grid["dy"]
 
     for base_figure_spec in FIGURES:
-        figure_spec = get_model_figure_spec(model, base_figure_spec)
+        figure_spec = get_model_figure_spec(model, base_figure_spec, shared_signed_limits)
         if figure_spec["source"] == "input":
             data = xr.open_dataarray(input_dir / paths[figure_spec["path_key"]]).values
         elif figure_spec["source"] == "derived":
             data = hydraulic_head
         elif figure_spec["source"] == "output":
             data = get_plot_array(output, figure_spec["variable"], time_index)
+            figure_spec = use_signed_erosion_depth_style(figure_spec, data)
         else:
             raise ValueError(f"Unsupported figure source: {figure_spec['source']}")
 
@@ -527,20 +682,21 @@ def write_publication_figures(model, formats, time_index, dpi):
     print(f"Wrote publication figures to {publication_dir}")
 
 
-def write_time_panel_figures(model, formats, panel_count, dpi):
+def write_time_panel_figures(model, formats, panel_count, dpi, shared_signed_limits=None, output_folder_override=None):
     model_dir = Path("models") / model
     config_path = model_dir / "config.yaml"
     if not config_path.is_file():
         raise FileNotFoundError(f"Missing model config: {config_path}")
 
-    publication_dir = model_dir / "output" / "publication_time"
-    publication_dir.mkdir(parents=True, exist_ok=True)
-
     with config_path.open("r") as f:
         config = yaml.safe_load(f)
 
     grid = config["grid"]
-    output_path = model_dir / "output" / "outputfile.nc"
+    paths = config["paths"]
+    output_dir = model_dir / (output_folder_override or paths.get("output_folder", "output"))
+    publication_dir = output_dir / "publication_time"
+    publication_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / "outputfile.nc"
     if not output_path.is_file():
         raise FileNotFoundError(f"Missing model output: {output_path}")
 
@@ -549,7 +705,11 @@ def write_time_panel_figures(model, formats, panel_count, dpi):
     x = np.arange(int(grid["Lx"] / grid["dx"] + 1)) * grid["dx"]
     y = np.arange(int(grid["Ly"] / grid["dy"] + 1)) * grid["dy"]
     for base_figure_spec in FIGURES:
-        figure_spec = get_model_figure_spec(model, base_figure_spec)
+        figure_spec = get_time_panel_figure_spec(
+            output,
+            time_indices,
+            get_model_figure_spec(model, base_figure_spec, shared_signed_limits),
+        )
         if figure_spec.get("variable") not in TIME_PANEL_VARIABLES:
             continue
         for old_file in publication_dir.glob(f"{figure_spec['name']}_t*.png"):
@@ -558,11 +718,16 @@ def write_time_panel_figures(model, formats, panel_count, dpi):
             old_file.unlink()
 
     for base_figure_spec in FIGURES:
-        figure_spec = get_model_figure_spec(model, base_figure_spec)
+        figure_spec = get_time_panel_figure_spec(
+            output,
+            time_indices,
+            get_model_figure_spec(model, base_figure_spec, shared_signed_limits),
+        )
         if figure_spec.get("variable") not in TIME_PANEL_VARIABLES:
             continue
         for time_index in time_indices:
             data = get_plot_array(output, figure_spec["variable"], time_index)
+            figure_spec = use_signed_erosion_depth_style(figure_spec, data)
             time_label = get_time_output_label(output, time_index)
             output_name = f"{figure_spec['name']}_t{time_label:05d}"
             moulin_overlay = get_moulin_overlay(config, figure_spec)
@@ -587,11 +752,27 @@ def write_time_panel_figures(model, formats, panel_count, dpi):
 def main():
     args = parse_args()
     formats = args.formats or ["png", "pdf"]
+    selected_models = get_selected_models(args)
+    shared_signed_limits = get_deposition_comparison_signed_limits(selected_models)
 
-    for model in get_selected_models(args):
-        write_publication_figures(model, formats, args.time_index, args.dpi)
+    for model in selected_models:
+        write_publication_figures(
+            model,
+            formats,
+            args.time_index,
+            args.dpi,
+            shared_signed_limits,
+            args.output_folder,
+        )
         if args.time_panel is not None:
-            write_time_panel_figures(model, formats, args.time_panel, args.dpi)
+            write_time_panel_figures(
+                model,
+                formats,
+                args.time_panel,
+                args.dpi,
+                shared_signed_limits,
+                args.output_folder,
+            )
 
 
 if __name__ == "__main__":

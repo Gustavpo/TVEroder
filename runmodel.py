@@ -18,6 +18,15 @@ parser.add_argument(
     type=int,
     help="Override numerics.output_interval for interval output mode",
 )
+parser.add_argument(
+    "--deposition-mode",
+    choices=["zero_deposition", "cap_initial_bed", "allow_aggradation"],
+    help="Override numerics.deposition_mode for this run",
+)
+parser.add_argument(
+    "--output-folder",
+    help="Override paths.output_folder for this run",
+)
 
 args = parser.parse_args()
 modelname = args.model
@@ -75,7 +84,8 @@ with open(f"{base_dir}/config.yaml", "r") as f:
                 smeltrate       = xr.open_dataarray(base_dir_input / paths["Input_smeltrate"]).values,
                 D15             = xr.open_dataarray(base_dir_input / paths["input_D15"]).values
     )
-    outputfolder = base_dir / paths['output_folder']
+    outputfolder = base_dir / (args.output_folder or paths['output_folder'])
+    outputfolder.mkdir(parents=True, exist_ok=True)
 
 # --- GRID PARAMETERS ---
 dx   = grid["dx"]
@@ -99,6 +109,7 @@ c_bar   = params_erosion["c_bar"]
 Wmax    = params_erosion["Wmax"]
 L_conc  = params_erosion["L_conc"]
 poro    = params_erosion["poro"]
+eta     = params_erosion.get("eta", 1.0)
 flow_router_tunnel = params_erosion["FlowRouter"]
 channel_orientation = params_erosion["channel_orientation"]
 orientation_downstream_cells = params_erosion["orientation_downstream_cells"]
@@ -120,6 +131,7 @@ output_mode, saved_step_indices = get_saved_step_indices(
 diagnostics_flag = numerics.get("diagnostics", False)
 diagnostics_dir = outputfolder / "diagnostics"
 maintain_fixed_ice_surface = numerics.get("maintain_fixed_ice_surface", True)
+deposition_mode = args.deposition_mode or numerics.get("deposition_mode", "cap_initial_bed")
 
 # --- GET INITIAL HYDRAULIC POTENTIAL ---
 phi, hhead = getHydraulicHead(data['icethickness'], data['topography'], k)
@@ -133,12 +145,12 @@ subglacial_water_flux, subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx,
 # --- RUN MODEL ---
 print_all_time_steps = output_mode != "final"
 output = TunnelEroder(nsteps, dt,
-                      K1, K2, D15_val, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, 
+                      K1, K2, D15_val, rho_s, f_cc, c_bar, Wmax, L_conc, poro, eta, phi, 
                       nx, ny, dx, dy, Lx, Ly, 
                       subglacial_water_flux, subglacial_discharge, data['topography'], data['icethickness'], 
                       flow_router_tunnel, channel_orientation, orientation_downstream_cells,
                       diagnostics_flag, print_all_time_steps, diagnostics_dir, saved_step_indices,
-                      maintain_fixed_ice_surface)
+                      maintain_fixed_ice_surface, deposition_mode)
 
 if saved_step_indices is not None:
     time = saved_step_indices * dt

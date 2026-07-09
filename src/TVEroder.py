@@ -241,7 +241,36 @@ def get_channel_orientation_vectors(
 
 
 
-def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None, saved_step_indices=None, maintain_fixed_ice_surface=True):
+DEPOSITION_MODES = {
+    "zero_deposition",
+    "cap_initial_bed",
+    "allow_aggradation",
+}
+
+
+def apply_bed_change(topo, initial_topo, final_change, dt, deposition_mode):
+    """Apply signed bed change and return updated topography plus applied dz."""
+    if deposition_mode not in DEPOSITION_MODES:
+        raise ValueError(
+            "deposition_mode must be one of: "
+            "'zero_deposition', 'cap_initial_bed', 'allow_aggradation'"
+        )
+
+    desired_dz = final_change * dt
+    if deposition_mode == "zero_deposition":
+        desired_dz = np.maximum(desired_dz, 0.0)
+        topo_new = topo - desired_dz
+    elif deposition_mode == "cap_initial_bed":
+        topo_candidate = topo - desired_dz
+        topo_new = np.minimum(topo_candidate, initial_topo)
+    else:
+        topo_new = topo - desired_dz
+
+    applied_dz = topo - topo_new
+    return topo_new, applied_dz
+
+
+def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, eta, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None, saved_step_indices=None, maintain_fixed_ice_surface=True, deposition_mode="cap_initial_bed"):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
@@ -258,6 +287,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         Wmax: maximum channel width
         L_conc: concentration adjustment length scale
         poro: sediment porosity
+        eta: fraction of channel bed actively eroding in the sediment-flux cap
         phi: hydraulic potential [Pa]
         nx: number of points in x axis
         ny: number of points in y axis
@@ -275,7 +305,11 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         print_all_time_steps: write time-indexed output instead of final state only
         diagnostics_dir: directory where diagnostics figures are written
         saved_step_indices: model step indices to write when print_all_time_steps is true
-        maintain_fixed_ice_surface: increase local ice thickness by bed erosion depth
+        maintain_fixed_ice_surface: keep the upper ice surface fixed as bed
+            erosion and deposition modify the local ice thickness
+        deposition_mode: controls how negative net_change modifies the bed.
+            Options are 'zero_deposition', 'cap_initial_bed', and
+            'allow_aggradation'.
 
     Returns:
         output: dictionary with output arrays
@@ -294,6 +328,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
     half_width_limit = Wmax / 2.0
     min_slope = 1e-4
  
+    initial_topo = topo.copy()
     erosion_rate = np.zeros_like(topo)
     deposition_rate = np.zeros_like(topo)
 
@@ -429,7 +464,6 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         theta_c = ss_c / ((rho_s - rho_water) * g * D15)
         
         theta_max = 1000.0   # 1-10
-        eta = 1.0
 
         erosion_rate = K1 * v_s * np.minimum(np.maximum(theta - theta_c, 0.0), theta_max)**(3.0 / 2.0)
         erosion_rate[~discharge_mask] = 0.0
@@ -449,7 +483,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         x0 = grid_x[0, 0]
         y0 = grid_y[0, 0]
 
-        final_erosion = np.zeros_like(topo)
+        final_change = np.zeros_like(topo)
 
         net_erosion = np.minimum(erosion_rate - deposition_rate, subglacial_discharge * c_bar / (eta * half_width * 2 * L_conc * (1 - poro)))
         net_erosion[~np.isfinite(net_erosion)] = 0.0
@@ -469,6 +503,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
             net_erosion_wide = net_erosion.ravel()[wide_idx]  # (Nw,)
 
             neighbor_erosion_max_flat = np.zeros(ny * nx, dtype=net_erosion.dtype)
+            neighbor_erosion_abs_flat = np.zeros(ny * nx, dtype=net_erosion.dtype)
             for transect_id, (x_start, y_start, x_stop, y_stop) in enumerate(zip(x1w, y1w, x2w, y2w)):
                 flat_idx, weights = rasterize_segment_overlap_weights(
                     x_start, y_start, x_stop, y_stop, nx, ny, dx, dy, x0, y0
@@ -476,7 +511,12 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
                 if flat_idx.size == 0:
                     continue
                 contribution = net_erosion_wide[transect_id] * weights
-                np.maximum.at(neighbor_erosion_max_flat, flat_idx, contribution)
+                abs_contribution = np.abs(contribution)
+                replace_mask = abs_contribution > neighbor_erosion_abs_flat[flat_idx]
+                if np.any(replace_mask):
+                    replace_idx = flat_idx[replace_mask]
+                    neighbor_erosion_max_flat[replace_idx] = contribution[replace_mask]
+                    neighbor_erosion_abs_flat[replace_idx] = abs_contribution[replace_mask]
             neighbor_erosion_max = neighbor_erosion_max_flat.reshape(ny, nx)
 
             
@@ -500,22 +540,28 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
 
         narrow_scaled[~np.isfinite(narrow_scaled)] = 0.0
 
-        # === Combine: max from wide contributions, and narrow cells scaled ===
-        final_erosion[narrow_mask] = narrow_scaled[narrow_mask]
-        final_erosion = np.maximum(final_erosion, neighbor_erosion_max)
+        # === Combine: retain the signed contribution with the largest magnitude ===
+        final_change[narrow_mask] = narrow_scaled[narrow_mask]
+        replace_mask = np.abs(neighbor_erosion_max) > np.abs(final_change)
+        final_change[replace_mask] = neighbor_erosion_max[replace_mask]
         # clean any bad values
-        final_erosion[~np.isfinite(final_erosion)] = 0.0
+        final_change[~np.isfinite(final_change)] = 0.0
 
-        final_erosion[np.isnan(final_erosion)]=0
+        final_change[np.isnan(final_change)] = 0
 
         if num == 0:
             erosion_depth = np.zeros_like(grid_x, dtype=float)
-        dz = final_erosion * dt
-        erosion_depth += dz
-
-        topo = topo - dz
+        topo_new, applied_dz = apply_bed_change(
+            topo,
+            initial_topo,
+            final_change,
+            dt,
+            deposition_mode,
+        )
+        topo = topo_new
         if maintain_fixed_ice_surface:
-            ice_thickness = ice_thickness + dz
+            ice_thickness = np.maximum(ice_thickness + applied_dz, 0.0)
+        erosion_depth = initial_topo - topo
         phi = rho_water*g*topo + k*rho_ice*g*ice_thickness
 
         progress = int(100 * (num + 1) / nsteps)
@@ -529,7 +575,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
             if save_index is not None:
                 erosion_rate_out[save_index, :, :] = erosion_rate
                 deposition_rate_out[save_index, :, :] = deposition_rate
-                net_change_out[save_index, :, :] = final_erosion
+                net_change_out[save_index, :, :] = applied_dz / dt
                 erosion_depth_out[save_index, :, :] = erosion_depth
                 subglacial_discharge_out[save_index, :, :] = subglacial_discharge
                 slope_out[save_index, :, :] = slope_along_line
@@ -540,7 +586,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
                 output = {
                     "erosion_rate": erosion_rate,
                     "deposition_rate": deposition_rate,
-                    "net_change": final_erosion,
+                    "net_change": applied_dz / dt,
                     "erosion_depth": erosion_depth,
                     "subglacial_discharge": subglacial_discharge,
                     "slope": slope_along_line,
@@ -553,7 +599,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         make_plot(slope_along_line, erosion_rate, 'slope_vs_E', diagnostics_dir)
         make_plot(slope_along_line, deposition_rate, 'slope_vs_D', diagnostics_dir)
         make_plot(slope_along_line, net_erosion, 'slope_vs_Enet', diagnostics_dir)
-        make_plot(slope_along_line, final_erosion, 'slope_vs_Enet_grid', diagnostics_dir)
+        make_plot(slope_along_line, applied_dz / dt, 'slope_vs_Enet_grid', diagnostics_dir)
         make_plot(D15, erosion_rate, 'D15_vs_E', diagnostics_dir)
         make_plot(D15, deposition_rate, 'D15_vs_D', diagnostics_dir)
 

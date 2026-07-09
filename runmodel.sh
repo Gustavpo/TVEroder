@@ -11,12 +11,18 @@ usage() {
     echo "                  Override numerics.output_mode for this run"
     echo "  --output-interval <N>"
     echo "                  Save every Nth model step when output mode is interval"
+    echo "  --deposition-mode <zero_deposition|cap_initial_bed|allow_aggradation>"
+    echo "                  Override numerics.deposition_mode for this run"
+    echo "  --output-folder <DIR>"
+    echo "                  Override paths.output_folder for this run"
 }
 
 MODEL=""
 NO_INSPECT=false
 OUTPUT_MODE=""
 OUTPUT_INTERVAL=""
+DEPOSITION_MODE=""
+OUTPUT_FOLDER=""
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -47,6 +53,22 @@ while [ "$#" -gt 0 ]; do
             fi
             OUTPUT_INTERVAL="$1"
             ;;
+        --deposition-mode)
+            shift
+            if [ -z "$1" ]; then
+                usage
+                exit 1
+            fi
+            DEPOSITION_MODE="$1"
+            ;;
+        --output-folder)
+            shift
+            if [ -z "$1" ]; then
+                usage
+                exit 1
+            fi
+            OUTPUT_FOLDER="$1"
+            ;;
         --*)
             usage
             exit 1
@@ -70,8 +92,9 @@ fi
 BASE_DIR="$(pwd)"
 MODEL_DIR="$BASE_DIR/models/$MODEL"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
-mkdir -p "$MODEL_DIR/output/.matplotlib"
-export MPLCONFIGDIR="${MPLCONFIGDIR:-$MODEL_DIR/output/.matplotlib}"
+MPL_OUTPUT_FOLDER="${OUTPUT_FOLDER:-output}"
+mkdir -p "$MODEL_DIR/$MPL_OUTPUT_FOLDER/.matplotlib"
+export MPLCONFIGDIR="${MPLCONFIGDIR:-$MODEL_DIR/$MPL_OUTPUT_FOLDER/.matplotlib}"
 if [ "${PYTHON_BIN#/}" = "$PYTHON_BIN" ] && [ "${PYTHON_BIN#*/*}" != "$PYTHON_BIN" ]; then
     PYTHON_BIN="$BASE_DIR/$PYTHON_BIN"
 fi
@@ -107,6 +130,12 @@ if [ -n "$OUTPUT_MODE" ]; then
 fi
 if [ -n "$OUTPUT_INTERVAL" ]; then
     runmodel_args+=(--output-interval "$OUTPUT_INTERVAL")
+fi
+if [ -n "$DEPOSITION_MODE" ]; then
+    runmodel_args+=(--deposition-mode "$DEPOSITION_MODE")
+fi
+if [ -n "$OUTPUT_FOLDER" ]; then
+    runmodel_args+=(--output-folder "$OUTPUT_FOLDER")
 fi
 "$PYTHON_BIN" "${runmodel_args[@]}"
 

@@ -22,9 +22,6 @@ if not path.is_dir():
 input_dir = Path(f"models/{modelname}/input")
 input_dir.mkdir(parents=True, exist_ok=True)
 
-output_dir = Path(f"models/{modelname}/output")
-output_dir.mkdir(parents=True, exist_ok=True)
-
 # Read config file
 config_path = path / "config.yaml"
 
@@ -36,6 +33,10 @@ if not config_path.is_file():
 with config_path.open("r") as f:
     config = yaml.safe_load(f)
     grid = config["grid"]
+    paths = config.get("paths", {})
+
+output_dir = path / paths.get("output_folder", "output")
+output_dir.mkdir(parents=True, exist_ok=True)
 
 # --- GRID PARAMETERS ---
 dx = grid["dx"]

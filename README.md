@@ -99,15 +99,52 @@ numerics:
   nsteps: 10  # number of model time steps
   dt: 1       # seconds per time step
   maintain_fixed_ice_surface: true
+  deposition_mode: "cap_initial_bed"
 ```
 
 The total modeled duration is `nsteps * dt` seconds.
 
 By default, `maintain_fixed_ice_surface` is true. When erosion lowers the bed,
 the local ice thickness increases by the same amount before hydraulic potential
-is recalculated. This keeps the prescribed upper ice surface fixed during a run.
-Set it to false only for diagnostic comparisons that intentionally keep the
-initial ice thickness unchanged.
+is recalculated. Set the flag to false only for diagnostic comparisons that
+intentionally keep the initial ice thickness unchanged.
+
+The `deposition_mode` option controls how negative applied net erosion modifies
+the bed:
+
+- `"zero_deposition"` suppresses aggradation and applies erosion only.
+- `"cap_initial_bed"` lets deposition refill eroded cells, but not above the
+  initial bed elevation. This is the default behavior.
+- `"allow_aggradation"` lets deposition raise the bed above its initial
+  elevation for diagnostic tests.
+
+The sediment-flux ceiling uses `eta`, the fraction of channel bed actively
+eroding over the concentration length scale:
+
+```text
+e_net_max = c_bar * Q / (eta * W * L_conc * (1 - poro))
+```
+
+All included configs use `eta: 1.0` by default.
+
+For diagnostic comparisons, `runmodel.sh` can override these settings without
+editing the canonical config:
+
+```bash
+PYTHON_BIN=.venv/bin/python ./runmodel.sh \
+  --model concept_single_moulin_flat \
+  --no-inspect \
+  --deposition-mode allow_aggradation \
+  --output-folder output_allow_aggradation
+```
+
+Publication figures can be generated from the same diagnostic folder with:
+
+```bash
+.venv/bin/python makePublicationFigures.py \
+  --model concept_single_moulin_flat \
+  --output-folder output_allow_aggradation
+```
 
 ## Ice Thickness And Isostatic Depression
 
@@ -173,6 +210,12 @@ It also includes small physics demonstration models based on the template grid:
 - `physics_grain_coarse`: coarse grain-size end member.
 - `physics_concentration_low`: strong sediment-flux cap from low `c_bar`.
 - `physics_concentration_high`: weaker sediment-flux cap from high `c_bar`.
+- `physics_deposition_zero`: one-step mixed erosion/deposition physics with
+  negative net change suppressed.
+- `physics_deposition_cap_initial_bed`: the same physics with aggradation
+  capped at the initial bed elevation.
+- `physics_deposition_allow_aggradation`: the same physics with unrestricted
+  aggradation.
 - `physics_unconstrained`: effectively unconstrained width and sediment-flux cap.
 
 Run any example with:

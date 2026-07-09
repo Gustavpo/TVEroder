@@ -13,17 +13,22 @@ import matplotlib
 from matplotlib.colors import BoundaryNorm, LogNorm
 
 from makePublicationFigures import (
+    FIGURES,
     MAX_LOG_DECADES,
+    DEPOSITION_COMPARISON_MODELS,
+    get_deposition_comparison_signed_limits,
     get_moulin_overlay,
     get_model_figure_spec,
     get_norm,
     get_plot_style,
     get_time_output_label,
     get_time_panel_indices,
+    format_power_of_ten_tick,
     get_profile_rows,
     is_regular_conceptual_model,
     should_add_profile_panel,
 )
+from src.TVEroder import apply_bed_change
 from src.utilityFunctions import getIcethickness, getTopography
 
 
@@ -34,6 +39,11 @@ FIXTURE_MODELS_DIR = REPO_ROOT / "tests" / "fixtures" / "models"
 WIDE_CHANNEL_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "wide_channel"
 ZERO_DISCHARGE_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "zero_discharge"
 WIDTH_LIMITED_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "width_limited"
+DEPOSITION_MODEL_DIRS = {
+    "zero_deposition": MODELS_DIR / "physics_deposition_zero",
+    "cap_initial_bed": MODELS_DIR / "physics_deposition_cap_initial_bed",
+    "allow_aggradation": MODELS_DIR / "physics_deposition_allow_aggradation",
+}
 
 
 def run_command(args, cwd=REPO_ROOT, env=None):
@@ -139,6 +149,7 @@ def test_model_configs_match_required_contract():
         ("TunnelEroder", "Wmax"),
         ("TunnelEroder", "L_conc"),
         ("TunnelEroder", "poro"),
+        ("TunnelEroder", "eta"),
         ("TunnelEroder", "FlowRouter"),
         ("TunnelEroder", "channel_orientation"),
         ("TunnelEroder", "orientation_downstream_cells"),
@@ -767,6 +778,123 @@ def test_profile_rows_use_nearest_y_coordinates():
     assert get_profile_rows(y, [15.0, 25.0, 35.0]) == [(15.0, 2), (25.0, 3), (35.0, 4)]
 
 
+def test_symlog_tick_labels_use_compact_powers_of_ten():
+    assert format_power_of_ten_tick(0.0) == "$0$"
+    assert format_power_of_ten_tick(1.0e-4) == "$10^{-4}$"
+    assert format_power_of_ten_tick(-1.0e-4) == "$-10^{-4}$"
+
+
+def get_deposition_behavior_one_step_inputs():
+    topo = np.array([[100.0, 100.0, 100.0]])
+    initial_topo = topo.copy()
+    final_change = np.array([[0.2, -0.1, 0.0]])
+    dt = 10.0
+    return topo, initial_topo, final_change, dt
+
+
+def test_deposition_behavior_one_step_zero_deposition_clips_negative_change():
+    topo, initial_topo, final_change, dt = get_deposition_behavior_one_step_inputs()
+
+    topo_new, applied_dz = apply_bed_change(
+        topo,
+        initial_topo,
+        final_change,
+        dt,
+        "zero_deposition",
+    )
+
+    assert np.allclose(topo_new, [[98.0, 100.0, 100.0]])
+    assert np.allclose(applied_dz, [[2.0, 0.0, 0.0]])
+    assert np.all(applied_dz >= 0.0)
+
+
+def test_deposition_behavior_one_step_cap_initial_bed_clips_to_initial_elevation():
+    topo, initial_topo, final_change, dt = get_deposition_behavior_one_step_inputs()
+
+    topo_new, applied_dz = apply_bed_change(
+        topo,
+        initial_topo,
+        final_change,
+        dt,
+        "cap_initial_bed",
+    )
+
+    assert np.allclose(topo_new, [[98.0, 100.0, 100.0]])
+    assert np.allclose(applied_dz, [[2.0, 0.0, 0.0]])
+    assert np.all(topo_new <= initial_topo)
+
+
+def test_deposition_behavior_one_step_allow_aggradation_exceeds_initial_elevation():
+    topo, initial_topo, final_change, dt = get_deposition_behavior_one_step_inputs()
+
+    topo_new, applied_dz = apply_bed_change(
+        topo,
+        initial_topo,
+        final_change,
+        dt,
+        "allow_aggradation",
+    )
+
+    assert np.allclose(topo_new, [[98.0, 101.0, 100.0]])
+    assert np.allclose(applied_dz, [[2.0, -1.0, 0.0]])
+    assert np.any(topo_new > initial_topo)
+    assert np.any(applied_dz < 0.0)
+
+
+def test_deposition_behavior_invalid_mode_fails_clearly():
+    topo, initial_topo, final_change, dt = get_deposition_behavior_one_step_inputs()
+
+    with pytest.raises(ValueError, match="deposition_mode"):
+        apply_bed_change(
+            topo,
+            initial_topo,
+            final_change,
+            dt,
+            "invalid_mode",
+        )
+
+
+def test_deposition_behavior_physics_models_exercise_all_modes():
+    outputs = {}
+    for mode, source_dir in DEPOSITION_MODEL_DIRS.items():
+        model_name = f"_test_deposition_behavior_{mode}"
+        for _, output_path in run_model_workflow(source_dir, model_name):
+            with xr.open_dataset(output_path) as ds:
+                outputs[mode] = {
+                    "raw": ds["erosion_rate"].values - ds["deposition_rate"].values,
+                    "net": ds["net_change"].values,
+                    "depth": ds["erosion_depth"].values,
+                }
+
+    raw = outputs["zero_deposition"]["raw"]
+    assert np.nanmin(raw) < 0.0
+    assert np.nanmax(raw) > 0.0
+    assert np.allclose(raw, outputs["cap_initial_bed"]["raw"])
+    assert np.allclose(raw, outputs["allow_aggradation"]["raw"])
+
+    for mode in ("zero_deposition", "cap_initial_bed"):
+        assert np.nanmin(outputs[mode]["net"]) == pytest.approx(0.0)
+        assert np.nanmin(outputs[mode]["depth"]) == pytest.approx(0.0)
+
+    assert np.nanmin(outputs["allow_aggradation"]["net"]) < 0.0
+    assert np.nanmin(outputs["allow_aggradation"]["depth"]) < 0.0
+    assert np.nanmax(outputs["allow_aggradation"]["net"]) > 0.0
+
+
+def test_deposition_behavior_publication_figures_share_signed_range():
+    limits = get_deposition_comparison_signed_limits(DEPOSITION_COMPARISON_MODELS)
+
+    assert limits["net_change"] > 0.0
+    assert limits["erosion_depth"] > 0.0
+    for model in DEPOSITION_COMPARISON_MODELS:
+        for variable in ("net_change", "erosion_depth"):
+            base_spec = next(
+                figure for figure in FIGURES if figure.get("variable") == variable
+            )
+            figure_spec = get_model_figure_spec(model, base_spec, limits)
+            assert figure_spec["signed_log_limit"] == limits[variable]
+
+
 @pytest.mark.parametrize(
     ("print_all_time_steps", "expected_dims"),
     [
@@ -833,11 +961,12 @@ def test_wide_channel_fixture_exercises_grid_redistribution(wide_channel_output_
     c_bar = config["TunnelEroder"]["c_bar"]
     l_conc = config["TunnelEroder"]["L_conc"]
     poro = config["TunnelEroder"]["poro"]
+    eta = config["TunnelEroder"]["eta"]
     centerline = active & (width > dx)
     e_net_max = (
         discharge[centerline]
         * c_bar
-        / (width[centerline] * l_conc * (1 - poro))
+        / (eta * width[centerline] * l_conc * (1 - poro))
     )
     assert np.allclose(net_change[centerline], e_net_max)
 
