@@ -94,7 +94,7 @@ def assert_stats_close(actual, expected):
 
 
 def compare_summary_to_baseline(source_model, regression_model):
-    actual = summary_for_model(regression_model)
+    actual = summary_for_model(regression_model, source_model)
     expected = load_baseline_summary(source_model)
 
     assert actual["dims"] == expected["dims"]

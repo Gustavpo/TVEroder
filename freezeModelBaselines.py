@@ -164,18 +164,19 @@ def write_json(path, data):
         f.write("\n")
 
 
-def summary_for_model(model):
+def summary_for_model(model, baseline_model=None):
+    baseline_model = baseline_model or model
     with xr.open_dataset(output_path(model)) as output:
         summary = {
             "model": model,
-            "config_sha256": config_sha256(model),
+            "config_sha256": config_sha256(baseline_model),
             "dims": {dim: int(size) for dim, size in output.sizes.items()},
             "variables": {},
         }
         if "model_step" in output:
             summary["model_steps"] = [int(step) for step in output["model_step"].values]
 
-        time_indices = selected_time_indices(output, FLOW_CAPTURE_STEPS) if model == FLOW_CAPTURE_MODEL else []
+        time_indices = selected_time_indices(output, FLOW_CAPTURE_STEPS) if baseline_model == FLOW_CAPTURE_MODEL else []
         for variable in REGRESSION_VARIABLES:
             if variable not in output:
                 continue
