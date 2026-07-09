@@ -355,3 +355,12 @@ python freezeModelBaselines.py --group all
 ```
 
 Review the resulting changes under `tests/baselines/` before committing them.
+
+Additional documentation:
+
+- `docs/paper-examples.md` describes the conceptual and physics example models
+  used for the paper figures.
+- `docs/deposition-semantics.md` explains how signed erosion and deposition
+  contributions are combined and how `deposition_mode` changes bed updates.
+- `docs/regression-baselines.md` explains the frozen baseline workflow used to
+  protect the paper-example numerical outputs.
