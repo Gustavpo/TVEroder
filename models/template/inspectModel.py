@@ -6,6 +6,7 @@
 import matplotlib
 matplotlib.use("Agg")
 
+import os
 import sys
 from pathlib import Path
 
@@ -34,7 +35,8 @@ def get_plot_array(dataset, variable, time_index=-1):
     return data.values
 
 
-with open(f"config.yaml", "r") as f:
+config_path = os.environ.get("TVERODER_CONFIG_FILE", "config.yaml")
+with open(config_path, "r") as f:
     config = yaml.safe_load(f)
 
     # Extract scalars

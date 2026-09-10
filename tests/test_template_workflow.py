@@ -188,6 +188,7 @@ def test_model_configs_match_required_contract():
         for path in MODELS_DIR.glob("*/config.yaml")
         if not path.parent.name.startswith("_test_")
     )
+    config_paths.extend(sorted(KANGERLUSSUAQ_DIR.glob("config-*.yaml")))
     config_paths.extend(sorted(FIXTURE_MODELS_DIR.glob("*/config.yaml")))
 
     for config_path in config_paths:
@@ -798,6 +799,42 @@ def test_runmodel_sh_no_inspect_overrides_config():
             assert "net_change" in ds
 
         assert not (model_dir / "my_figure_1.png").exists()
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
+def test_runmodel_sh_uses_named_config_file():
+    model_name = "_test_named_config"
+    model_dir = copy_model_fixture(
+        TEMPLATE_DIR,
+        model_name,
+        {"numerics": {"inspect": False, "diagnostics": False}},
+    )
+    named_config = model_dir / "config-scenario.yaml"
+    try:
+        with (model_dir / "config.yaml").open("r") as stream:
+            config = yaml.safe_load(stream)
+        config["meltwater"]["moulin_discharge"] = 7.0
+        with named_config.open("w") as stream:
+            yaml.safe_dump(config, stream, sort_keys=False)
+
+        run_command(
+            [
+                "./runmodel.sh",
+                "--model",
+                model_name,
+                "--config-file",
+                named_config.name,
+            ],
+            env={"PYTHON_BIN": sys.executable},
+        )
+
+        with xr.open_dataset(model_dir / "output" / "outputfile.nc") as output:
+            assert output.attrs["model_config_file"] == named_config.name
+            assert output.attrs["surface_input_type"] == "moulin"
+            assert output.attrs["basal_input_type"] == "uniform"
+            assert output.attrs["meltwater_source_file"] == "configured"
     finally:
         if model_dir.exists():
             shutil.rmtree(model_dir)

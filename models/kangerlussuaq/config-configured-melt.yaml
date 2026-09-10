@@ -1,0 +1,53 @@
+# Geometry comes from NetCDF; both melt rates are configured directly here.
+grid:
+  input_mode: 'netcdf'
+  source_file: 'data/Kangerlussuaq_66.88N_51.00W.nc'
+  topography_variable: 'topography'
+  ice_thickness_variable: 'ice_thickness'
+  x_coordinate: 'x'
+  y_coordinate: 'y'
+  normalize_coordinates: true
+  mask_ice_free_cells: true
+
+TunnelEroder:
+  K1: 0.1
+  K2: 6
+  D15: 0.1e-3
+  rho_s: 2650
+  f_cc: 0.07
+  k: 0.925
+  c_bar: 0.01
+  Wmax: 1000
+  L_conc: 1000.0
+  poro: 0.4
+  eta: 1.0
+  FlowRouter: 'multi'
+  channel_orientation: 'routing_path'
+  orientation_downstream_cells: 1
+
+meltwater:
+  surface_input_type: 'distributed'
+  surface_melt_rate: 1.0e-8
+  basal_input_type: 'uniform'
+  bmr: 0.0
+  FlowRouter: 'multi'
+
+# One year with hourly time steps. Output is limited to the final state.
+numerics:
+  nsteps: 8760
+  dt: 3600
+  maintain_fixed_ice_surface: true
+  deposition_mode: 'cap_initial_bed'
+  output_mode: 'final'
+  print_all_time_steps: false
+  diagnostics: false
+  inspect: false
+
+paths:
+  input_discharge: 'input_discharge.nc'
+  input_topography: 'input_topography.nc'
+  input_icethickness: 'input_icethickness.nc'
+  input_bmeltrate: 'input_bmeltrate.nc'
+  Input_smeltrate: 'input_smeltrate.nc'
+  input_D15: 'input_D15.nc'
+  output_folder: 'output'

@@ -10,6 +10,11 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument("--model", required=True, help="Model name")
 parser.add_argument(
+    "--config-file",
+    default="config.yaml",
+    help="Configuration filename relative to the model directory",
+)
+parser.add_argument(
     "--output-mode",
     choices=["final", "all", "interval"],
     help="Override numerics.output_mode for this run",
@@ -66,7 +71,8 @@ def get_saved_step_indices(nsteps, numerics, output_mode_override=None, output_i
 base_dir = Path(f"models/{modelname}")
 base_dir_input = Path(f"models/{modelname}/input")
 
-with open(f"{base_dir}/config.yaml", "r") as f:
+config_path = base_dir / args.config_file
+with config_path.open("r") as f:
     config = yaml.safe_load(f)
 
     # Extract scalars
@@ -160,6 +166,14 @@ output_attrs = {
     for name, value in input_arrays["topography"].attrs.items()
     if name.startswith("geometry_") or name.startswith("source_")
 }
+output_attrs.update(
+    {
+        "model_config_file": args.config_file,
+        "surface_input_type": params_melt["surface_input_type"],
+        "basal_input_type": params_melt.get("basal_input_type", "uniform"),
+        "meltwater_source_file": params_melt.get("source_file", "configured"),
+    }
+)
 
 if saved_step_indices is not None:
     time = saved_step_indices * dt

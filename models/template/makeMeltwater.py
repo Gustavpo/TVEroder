@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -20,7 +21,8 @@ ice_thickness_da = xr.open_dataarray("input/input_icethickness.nc").load()
 topography = topography_da.values
 ice_thickness = ice_thickness_da.values
 
-with open("config.yaml", "r") as stream:
+config_path = os.environ.get("TVERODER_CONFIG_FILE", "config.yaml")
+with open(config_path, "r") as stream:
     config = yaml.safe_load(stream)
 grid = config["grid"]
 params_melt = config["meltwater"]

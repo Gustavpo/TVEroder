@@ -7,6 +7,8 @@ usage() {
     echo "   or: $0 --model <model_name>"
     echo "Options:"
     echo "  --no-inspect    Skip inspectModel.py even if numerics.inspect is true"
+    echo "  --config-file <FILE>"
+    echo "                  Configuration filename relative to the model directory"
     echo "  --output-mode <final|all|interval>"
     echo "                  Override numerics.output_mode for this run"
     echo "  --output-interval <N>"
@@ -23,6 +25,7 @@ OUTPUT_MODE=""
 OUTPUT_INTERVAL=""
 DEPOSITION_MODE=""
 OUTPUT_FOLDER=""
+CONFIG_FILE="config.yaml"
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -36,6 +39,14 @@ while [ "$#" -gt 0 ]; do
             ;;
         --no-inspect)
             NO_INSPECT=true
+            ;;
+        --config-file)
+            shift
+            if [ -z "$1" ]; then
+                usage
+                exit 1
+            fi
+            CONFIG_FILE="$1"
             ;;
         --output-mode)
             shift
@@ -91,10 +102,12 @@ fi
 
 BASE_DIR="$(pwd)"
 MODEL_DIR="$BASE_DIR/models/$MODEL"
+CONFIG_PATH="$MODEL_DIR/$CONFIG_FILE"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 MPL_OUTPUT_FOLDER="${OUTPUT_FOLDER:-output}"
 mkdir -p "$MODEL_DIR/$MPL_OUTPUT_FOLDER/.matplotlib"
 export MPLCONFIGDIR="${MPLCONFIGDIR:-$MODEL_DIR/$MPL_OUTPUT_FOLDER/.matplotlib}"
+export TVERODER_CONFIG_FILE="$CONFIG_FILE"
 if [ "${PYTHON_BIN#/}" = "$PYTHON_BIN" ] && [ "${PYTHON_BIN#*/*}" != "$PYTHON_BIN" ]; then
     PYTHON_BIN="$BASE_DIR/$PYTHON_BIN"
 fi
@@ -102,15 +115,15 @@ fi
 if [ "$NO_INSPECT" = true ]; then
     INSPECT=false
 else
-    if [ ! -f "$MODEL_DIR/config.yaml" ]; then
-        echo "Error: $MODEL_DIR/config.yaml not found"
+    if [ ! -f "$CONFIG_PATH" ]; then
+        echo "Error: $CONFIG_PATH not found"
         exit 1
     fi
-    INSPECT=$("$PYTHON_BIN" -c 'import sys, yaml; config = yaml.safe_load(open(sys.argv[1])); print(str(bool(config.get("numerics", {}).get("inspect", False))).lower())' "$MODEL_DIR/config.yaml")
+    INSPECT=$("$PYTHON_BIN" -c 'import sys, yaml; config = yaml.safe_load(open(sys.argv[1])); print(str(bool(config.get("numerics", {}).get("inspect", False))).lower())' "$CONFIG_PATH")
 fi
 
 # Step 1: generate input grids
-"$PYTHON_BIN" makeInputgrids.py --model "$MODEL"
+"$PYTHON_BIN" makeInputgrids.py --model "$MODEL" --config-file "$CONFIG_FILE"
 
 # Step 2: check makeMeltwater.py exists
 if [ ! -f "$MODEL_DIR/makeMeltwater.py" ]; then
@@ -124,7 +137,7 @@ cd "$MODEL_DIR"
 cd "$BASE_DIR"
 
 # Step 4: run model
-runmodel_args=(runmodel.py --model "$MODEL")
+runmodel_args=(runmodel.py --model "$MODEL" --config-file "$CONFIG_FILE")
 if [ -n "$OUTPUT_MODE" ]; then
     runmodel_args+=(--output-mode "$OUTPUT_MODE")
 fi

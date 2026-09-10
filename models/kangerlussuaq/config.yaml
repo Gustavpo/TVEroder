@@ -1,4 +1,5 @@
-# The model domain and present-day geometry are read from the supplied NetCDF.
+# Default scenario: geometry and both melt fields come from NetCDF, with
+# spatially varying basal melt remapped from the updated GEUS product.
 grid:
   input_mode: 'netcdf'
   source_file: 'data/Kangerlussuaq_66.88N_51.00W.nc'

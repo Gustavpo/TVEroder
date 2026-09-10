@@ -13,6 +13,11 @@ from src.utilityFunctions import getIcethickness, getTopography
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True, help="Model name")
+    parser.add_argument(
+        "--config-file",
+        default="config.yaml",
+        help="Configuration filename relative to the model directory",
+    )
     return parser.parse_args()
 
 
@@ -84,7 +89,7 @@ def main():
         print(f"Error: directory '{model_dir}' does not exist.")
         sys.exit(1)
 
-    config_path = model_dir / "config.yaml"
+    config_path = model_dir / args.config_file
     if not config_path.is_file():
         print(f"Error: file '{config_path}' does not exist.")
         sys.exit(1)

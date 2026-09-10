@@ -14,8 +14,45 @@ auxiliary coordinates.
 Ice-free cells are excluded from the routing domain. Ice-covered cells next to
 the ice-free mask are treated as fixed-value margin outlets.
 
-The example runs for one year with hourly time steps. Its current forcing is
-read from `data/Kangerlussuaq_66.88N_51.00W_geus_basal_melt.nc`. The file
+## Three forcing scenarios
+
+All three scenarios run for one year with hourly time steps and use identical
+geometry, physical parameters, and numerics. They differ only in how meltwater
+forcing is specified:
+
+| Configuration | Surface input | Basal input |
+| --- | --- | --- |
+| `config-configured-melt.yaml` | Configured distributed `1.0e-8 m/s` | Configured uniform zero |
+| `config-netcdf-zero-basal.yaml` | NetCDF distributed `1.0e-8 m/s` | NetCDF zero field |
+| `config.yaml` | NetCDF distributed `1.0e-8 m/s` | NetCDF spatial GEUS field |
+
+`config.yaml` is the default and scientifically most complete scenario. The
+configured and NetCDF zero-basal scenarios produce bit-for-bit identical model
+results and test the two input paths independently.
+
+From the repository root, run a scenario by naming its configuration:
+
+```bash
+PYTHON_BIN=.venv/bin/python ./runmodel.sh --model kangerlussuaq \
+  --config-file config-configured-melt.yaml
+
+PYTHON_BIN=.venv/bin/python ./runmodel.sh --model kangerlussuaq \
+  --config-file config-netcdf-zero-basal.yaml
+
+PYTHON_BIN=.venv/bin/python ./runmodel.sh --model kangerlussuaq \
+  --config-file config.yaml
+```
+
+Each command writes to the ignored `models/kangerlussuaq/output/` directory and
+therefore replaces the preceding run. Regenerate figures for the most recently
+completed run with:
+
+```bash
+.venv/bin/python makePublicationFigures.py --model kangerlussuaq
+```
+
+The default forcing is read from
+`data/Kangerlussuaq_66.88N_51.00W_geus_basal_melt.nc`. The file
 contains `surface_melt_rate = 1.0e-8 m/s` over ice-covered cells and a spatially
 varying basal melt field derived from the updated GEUS Greenland basal-melt
 product. The basal rate is the sum of that file's geothermal (`gfmelt`) and
@@ -44,10 +81,48 @@ metres per year, and is distributed under CC-BY 4.0 as part of GEUS Dataverse
 dataset `doi:10.22008/FK2/PLNUEO`; the individual file DOI is
 `doi:10.22008/FK2/PLNUEO/L7USXP`.
 
-Regenerate the repository-sized forcing file with:
+### Download and recover the derived forcing
+
+Starting from the repository root, these commands download the source with
+resume and retry support. Repeating the `curl` command resumes an interrupted
+`.part` file:
 
 ```bash
-.venv/bin/python models/kangerlussuaq/prepareGeusBasalMelt.py --force
+mkdir -p ../scratch/analyses/kangerlussuaq/basal-melt/raw
+
+curl --location --fail --show-error \
+  --continue-at - \
+  --retry 100 \
+  --retry-delay 10 \
+  --retry-all-errors \
+  --connect-timeout 30 \
+  --speed-limit 1024 \
+  --speed-time 120 \
+  --output ../scratch/analyses/kangerlussuaq/basal-melt/raw/basalmelt_Karlssonetal2021_updated2022.nc.part \
+  'https://dataverse.geus.dk/api/access/datafile/37717'
+
+md5sum ../scratch/analyses/kangerlussuaq/basal-melt/raw/basalmelt_Karlssonetal2021_updated2022.nc.part
+
+mv ../scratch/analyses/kangerlussuaq/basal-melt/raw/basalmelt_Karlssonetal2021_updated2022.nc.part \
+  ../scratch/analyses/kangerlussuaq/basal-melt/raw/basalmelt_Karlssonetal2021_updated2022.nc
+```
+
+The `md5sum` command must report:
+
+```text
+c5503e20e064a5e95dc7042948e4a79f
+```
+
+If the raw NetCDF is already present, recover the repository-sized forcing
+file by copying and pasting:
+
+```bash
+.venv/bin/python models/kangerlussuaq/prepareGeusBasalMelt.py \
+  --basal-source ../scratch/analyses/kangerlussuaq/basal-melt/raw/basalmelt_Karlssonetal2021_updated2022.nc \
+  --output models/kangerlussuaq/data/Kangerlussuaq_66.88N_51.00W_geus_basal_melt.nc \
+  --force
+
+ncdump -h models/kangerlussuaq/data/Kangerlussuaq_66.88N_51.00W_geus_basal_melt.nc
 ```
 
 `prepareGeusBasalMelt.py` verifies the source checksum, projects the target

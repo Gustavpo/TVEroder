@@ -74,6 +74,14 @@ For a single run, the shell script can override the config:
 ./runmodel.sh --model template --output-mode final
 ```
 
+Models with named scenario files can select one without replacing
+`config.yaml`:
+
+```bash
+PYTHON_BIN=.venv/bin/python ./runmodel.sh --model kangerlussuaq \
+  --config-file config-netcdf-zero-basal.yaml
+```
+
 The equivalent manual steps are:
 
 ```bash
