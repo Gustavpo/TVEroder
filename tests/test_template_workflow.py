@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -54,6 +55,12 @@ WIDE_CHANNEL_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "wide_c
 ZERO_DISCHARGE_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "zero_discharge"
 WIDTH_LIMITED_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "width_limited"
 KANGERLUSSUAQ_DIR = MODELS_DIR / "kangerlussuaq"
+GEUS_PREPARATION_SPEC = importlib.util.spec_from_file_location(
+    "prepareGeusBasalMelt",
+    KANGERLUSSUAQ_DIR / "prepareGeusBasalMelt.py",
+)
+GEUS_PREPARATION = importlib.util.module_from_spec(GEUS_PREPARATION_SPEC)
+GEUS_PREPARATION_SPEC.loader.exec_module(GEUS_PREPARATION)
 DEPOSITION_MODEL_DIRS = {
     "zero_deposition": MODELS_DIR / "physics_deposition_zero",
     "cap_initial_bed": MODELS_DIR / "physics_deposition_cap_initial_bed",
@@ -656,6 +663,60 @@ def test_kangerlussuaq_constant_melt_dataset_matches_documented_forcing():
         assert dataset["surface_melt_rate"].attrs["units"] == "m s-1"
         assert dataset["basal_melt_rate"].attrs["units"] == "m s-1"
         assert dataset.attrs["derived_from"] == "Kangerlussuaq_66.88N_51.00W.nc"
+
+
+def test_geus_projection_matches_epsg3413_reference_point():
+    x, y = GEUS_PREPARATION.polar_stereographic_north(-51.0, 66.8833)
+
+    assert x == pytest.approx(-265223.123, abs=0.001)
+    assert y == pytest.approx(-2523429.452, abs=0.001)
+
+
+def test_masked_bilinear_interpolation_renormalizes_valid_weights():
+    values = np.array([[1.0, np.nan], [3.0, 5.0]])
+    interpolated, support = GEUS_PREPARATION.masked_bilinear(
+        values,
+        np.array([0.0, 1.0]),
+        np.array([0.0, 1.0]),
+        np.array([0.5]),
+        np.array([0.5]),
+    )
+
+    assert support.item() == pytest.approx(0.75)
+    assert interpolated.item() == pytest.approx(3.0)
+
+
+def test_kangerlussuaq_geus_basal_melt_dataset_matches_documented_forcing():
+    dataset_path = (
+        KANGERLUSSUAQ_DIR
+        / "data"
+        / "Kangerlussuaq_66.88N_51.00W_geus_basal_melt.nc"
+    )
+    with xr.open_dataset(dataset_path) as dataset:
+        active = dataset["ice_thickness"].values > 0.0
+        surface = dataset["surface_melt_rate"].values
+        basal = dataset["basal_melt_rate"].values
+        geothermal = dataset["basal_melt_geothermal"].values
+        friction = dataset["basal_melt_friction"].values
+        support = dataset["basal_melt_source_support"].values
+
+        assert active.sum() == 37691
+        assert np.allclose(surface[active], 1.0e-8)
+        assert np.all(surface[~active] == 0.0)
+        assert np.all(np.isfinite(basal))
+        assert np.all(basal >= 0.0)
+        assert np.allclose(basal, geothermal + friction)
+        assert np.all(basal[~active] == 0.0)
+        assert np.all((support >= 0.0) & (support <= 1.0))
+        assert np.sum(active & np.isclose(support, 1.0)) == 35331
+        assert np.sum(active & (support > 0.0) & (support < 1.0)) == 596
+        assert np.sum(active & (support == 0.0)) == 1764
+        assert np.all(basal[active & (support == 0.0)] == 0.0)
+        assert dataset["basal_melt_rate"].attrs["units"] == "m s-1"
+        assert dataset.attrs["basal_melt_source_md5"] == (
+            "c5503e20e064a5e95dc7042948e4a79f"
+        )
+        assert dataset.attrs["basal_melt_source_license"] == "CC-BY 4.0"
 
 
 @pytest.mark.parametrize(

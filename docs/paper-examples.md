@@ -57,11 +57,13 @@ excluded from flow routing, and neighboring ice-covered cells are treated as
 margin outlets.
 
 The example uses distributed surface melt and runs for one year with hourly
-time steps. A reproducibly generated forcing NetCDF contains
-`surface_melt_rate = 1.0e-8 m/s` over the ice and `basal_melt_rate = 0 m/s`.
-Its melt rate and physical parameters should be reviewed before results are
-incorporated into the manuscript. A future version may replace the zero basal
-field with interpolated Greenland basal-melt data.
+time steps. Its current reproducibly generated forcing NetCDF contains
+`surface_melt_rate = 1.0e-8 m/s` over the ice and spatially varying basal melt
+remapped from the updated GEUS Greenland product. The earlier constant-forcing
+file with zero basal melt remains as a control. See the model-local README for
+source provenance, interpolation, mask handling, and regeneration details.
+The surface melt rate and physical parameters should be reviewed before
+results are incorporated into the manuscript.
 
 Single-panel figures are written to:
 

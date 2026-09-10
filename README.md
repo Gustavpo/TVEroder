@@ -270,8 +270,10 @@ It also includes small physics demonstration models based on the template grid:
 The regional `kangerlussuaq` example reads its domain and present-day bed and
 ice geometry from a supplied NetCDF file. It uses distributed surface melt and
 runs for one year with hourly time steps. Its current forcing NetCDF supplies a
-constant `1.0e-8 m/s` surface melt field and a zero basal melt field. A later
-dataset may replace the basal field with spatially varying Greenland data.
+constant `1.0e-8 m/s` surface melt field and spatially varying basal melt
+remapped from the updated GEUS Greenland product. A separate zero-basal NetCDF
+is retained as a control. The model-local README documents source provenance,
+mask handling, and regeneration.
 
 Run any example with:
 

@@ -26,7 +26,7 @@ TunnelEroder:
   orientation_downstream_cells: 1
 
 meltwater:
-  source_file: 'data/Kangerlussuaq_66.88N_51.00W_constant_melt.nc'
+  source_file: 'data/Kangerlussuaq_66.88N_51.00W_geus_basal_melt.nc'
   surface_input_type: 'netcdf'
   surface_melt_variable: 'surface_melt_rate'
   basal_input_type: 'netcdf'
