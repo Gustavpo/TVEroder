@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 import xarray as xr
 import yaml
+import fastscapelib as fs
 
 import matplotlib
 from matplotlib.colors import BoundaryNorm, LogNorm
@@ -32,8 +33,11 @@ from makePublicationFigures import (
 from src.TVEroder import (
     accumulate_cell_contributions,
     apply_bed_change,
+    build_flow_routing_grid,
     combine_grid_changes,
+    getSubglacialMeltwater,
 )
+from src.model_io import grid_geometry_from_dataarray
 from src.utilityFunctions import getIcethickness, getTopography
 
 
@@ -137,13 +141,6 @@ def get_nested(config, path):
 
 def test_model_configs_match_required_contract():
     required_paths = {
-        ("grid", "dx"),
-        ("grid", "dy"),
-        ("grid", "Lx"),
-        ("grid", "Ly"),
-        ("grid", "topo_type"),
-        ("grid", "rho_ice"),
-        ("grid", "rho_mantle"),
         ("TunnelEroder", "K1"),
         ("TunnelEroder", "K2"),
         ("TunnelEroder", "D15"),
@@ -193,9 +190,20 @@ def test_model_configs_match_required_contract():
                 missing.append(".".join(path))
         assert not missing, f"{config_path} missing required keys: {missing}"
 
-        if config["grid"]["topo_type"] == "gaussian":
-            assert "mean" in config["grid"]
-            assert "stdev" in config["grid"]
+        grid = config["grid"]
+        input_mode = grid.get("input_mode", "generated")
+        if input_mode == "generated":
+            for key in ("dx", "dy", "Lx", "Ly", "topo_type", "rho_ice", "rho_mantle"):
+                assert key in grid, f"{config_path} missing required grid key: {key}"
+            if grid["topo_type"] == "gaussian":
+                assert "mean" in grid
+                assert "stdev" in grid
+        elif input_mode == "netcdf":
+            assert "source_file" in grid
+            assert grid.get("mask_ice_free_cells") is True
+            assert (config_path.parent / grid["source_file"]).is_file()
+        else:
+            raise AssertionError(f"{config_path} has unsupported grid.input_mode: {input_mode}")
 
         assert config["TunnelEroder"]["channel_orientation"] in {
             "hydraulic_gradient",
@@ -313,6 +321,145 @@ def test_ice_loading_uses_density_ratio_for_final_depression():
     depression = -loaded_topography[active]
 
     assert np.allclose(depression / ice_thickness[active], rho_ice / rho_mantle)
+
+
+def test_netcdf_geometry_is_imported_without_recomputing_ice_or_topography():
+    model_name = "_test_netcdf_geometry"
+    model_dir = copy_model_fixture(
+        TEMPLATE_DIR,
+        model_name,
+        {
+            "grid": {
+                "input_mode": "netcdf",
+                "source_file": "data/domain.nc",
+                "topography_variable": "bed",
+                "ice_thickness_variable": "ice",
+                "normalize_coordinates": True,
+                "mask_ice_free_cells": True,
+            }
+        },
+    )
+    try:
+        data_dir = model_dir / "data"
+        data_dir.mkdir()
+        source_x = np.array([1000.0, 1250.0, 1500.0, 1750.0])
+        source_y = np.array([-500.0, -250.0, 0.0])
+        bed = np.array(
+            [
+                [-20.0, -10.0, 0.0, 10.0],
+                [20.0, 30.0, 40.0, 50.0],
+                [60.0, 70.0, 80.0, 90.0],
+            ]
+        )
+        ice = np.array(
+            [
+                [0.0, 100.0, 120.0, 0.0],
+                [0.0, 140.0, 160.0, 0.0],
+                [0.0, 0.0, 0.0, 0.0],
+            ]
+        )
+        lon = np.linspace(-51.0, -50.0, bed.size).reshape(bed.shape)
+        lat = np.linspace(66.0, 67.0, bed.size).reshape(bed.shape)
+        xr.Dataset(
+            {
+                "bed": (("y", "x"), bed, {"units": "m"}),
+                "ice": (("y", "x"), ice, {"units": "m"}),
+                "lon": (("y", "x"), lon, {"units": "degrees_east"}),
+                "lat": (("y", "x"), lat, {"units": "degrees_north"}),
+            },
+            coords={
+                "x": ("x", source_x, {"units": "m"}),
+                "y": ("y", source_y, {"units": "m"}),
+            },
+            attrs={"projection": "test projection", "crs_proj4": "+proj=test"},
+        ).to_netcdf(data_dir / "domain.nc")
+
+        run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
+
+        imported_bed = xr.open_dataarray(model_dir / "input" / "input_topography.nc")
+        imported_ice = xr.open_dataarray(model_dir / "input" / "input_icethickness.nc")
+        geometry = grid_geometry_from_dataarray(imported_bed)
+
+        assert np.array_equal(imported_bed.values, bed)
+        assert np.array_equal(imported_ice.values, ice)
+        assert np.array_equal(imported_bed.coords["x"], [0.0, 250.0, 500.0, 750.0])
+        assert np.array_equal(imported_bed.coords["y"], [0.0, 250.0, 500.0])
+        assert np.array_equal(imported_bed.coords["source_x"], source_x)
+        assert np.array_equal(imported_bed.coords["source_y"], source_y)
+        assert np.array_equal(imported_bed.coords["lon"], lon)
+        assert np.array_equal(imported_bed.coords["lat"], lat)
+        assert imported_bed.attrs["source_projection"] == "test projection"
+        assert geometry.dx == 250.0
+        assert geometry.dy == 250.0
+        assert geometry.Lx == 750.0
+        assert geometry.Ly == 500.0
+
+        run_command([sys.executable, "makeMeltwater.py"], cwd=model_dir)
+        run_command([sys.executable, "runmodel.py", "--model", model_name])
+        with xr.open_dataset(model_dir / "output" / "outputfile.nc") as output:
+            inactive = ice == 0.0
+            assert np.array_equal(output.coords["source_x"], source_x)
+            assert np.array_equal(output.coords["source_y"], source_y)
+            assert np.array_equal(output.coords["lon"], lon)
+            assert np.array_equal(output.coords["lat"], lat)
+            for variable in (
+                "erosion_rate",
+                "deposition_rate",
+                "net_change",
+                "erosion_depth",
+                "subglacial_discharge",
+                "slope",
+                "width",
+            ):
+                assert np.all(np.isfinite(output[variable].values))
+                assert np.all(output[variable].values[inactive] == 0.0)
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
+def test_ice_mask_routing_excludes_ghost_cells_and_drains_to_margin():
+    shape = (7, 7)
+    ny, nx = shape
+    ice_thickness = np.zeros(shape)
+    ice_thickness[1:6, 1:6] = 100.0
+    active = ice_thickness > 0.0
+
+    grid = build_flow_routing_grid(
+        nx,
+        ny,
+        nx - 1,
+        ny - 1,
+        ice_thickness,
+        mask_ice_free_cells=True,
+    )
+    status = grid.nodes_status()
+    assert np.all(status[~active] == int(fs.NodeStatus.GHOST))
+    assert status[3, 3] == int(fs.NodeStatus.CORE)
+    assert status[3, 5] == int(fs.NodeStatus.FIXED_VALUE)
+
+    row, col = np.indices(shape)
+    hydraulic_head = 20.0 - col + 0.01 * row
+    phi = hydraulic_head * 1000.0 * 9.81
+    meltwater = np.zeros(shape)
+    meltwater[3, 3] = 1.0
+    _, discharge = getSubglacialMeltwater(
+        nx,
+        ny,
+        nx - 1,
+        ny - 1,
+        0.0,
+        meltwater,
+        ice_thickness,
+        phi,
+        "single",
+        mask_ice_free_cells=True,
+    )
+
+    active_margin = active & (status == int(fs.NodeStatus.FIXED_VALUE))
+    assert np.all(discharge[~active] == 0.0)
+    assert discharge[3, 3] == 1.0
+    assert np.sum(discharge[active_margin]) == 1.0
 
 
 def test_two_trough_topography_creates_diverging_bed_lows():

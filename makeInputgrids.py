@@ -1,136 +1,132 @@
-import numpy as np
-import xarray as xr
 import argparse
 import sys
-import yaml
-
-from src.utilityFunctions import getTopography, getIcethickness
 from pathlib import Path
 
-parser = argparse.ArgumentParser()
-parser.add_argument("--model", required=True, help="Model name")
-#parser.add_argument("--topo", required=True, help="Topography: gaussian or flat")
+import numpy as np
+import xarray as xr
+import yaml
 
-args = parser.parse_args()
-modelname = args.model
+from src.model_io import load_netcdf_geometry
+from src.utilityFunctions import getIcethickness, getTopography
 
-path = Path(f"models/{modelname}")
-if not path.is_dir():
-    print(f"Error: directory '{path}' does not exist.")
-    sys.exit(1)
 
-input_dir = Path(f"models/{modelname}/input")
-input_dir.mkdir(parents=True, exist_ok=True)
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", required=True, help="Model name")
+    return parser.parse_args()
 
-# Read config file
-config_path = path / "config.yaml"
 
-if not config_path.is_file():
-    print(f"Error: file '{config_path}' does not exist.")
-    sys.exit(1)
+def generated_geometry(grid):
+    dx = grid["dx"]
+    dy = grid["dy"]
+    Lx = grid["Lx"]
+    Ly = grid["Ly"]
+    nx = int(Lx / dx + 1)
+    ny = int(Ly / dy + 1)
+    rho_ice = grid.get("rho_ice", 920.0)
+    rho_mantle = grid.get("rho_mantle", 3300.0)
 
-# If it exists, read it
-with config_path.open("r") as f:
-    config = yaml.safe_load(f)
+    topography_type = grid["topo_type"]
+    if topography_type == "gaussian":
+        mean = grid["mean"]
+        stdev = grid["stdev"]
+    else:
+        mean = stdev = None
+
+    topography_values = getTopography(
+        nx,
+        ny,
+        topography_type,
+        mean,
+        stdev,
+        dx=dx,
+        dy=dy,
+        config=grid,
+    )
+    ice_values, topography_values = getIcethickness(
+        dy,
+        Ly,
+        nx,
+        ny,
+        topography_values,
+        rho_ice=rho_ice,
+        rho_mantle=rho_mantle,
+    )
+    coords = {
+        "x": ("x", np.arange(nx) * dx, {"units": "m"}),
+        "y": ("y", np.arange(ny) * dy, {"units": "m"}),
+    }
+    topography = xr.DataArray(
+        topography_values,
+        dims=("y", "x"),
+        coords=coords,
+        name="topography",
+        attrs={"units": "m", "positive": "up", "geometry_input_mode": "generated"},
+    )
+    ice_thickness = xr.DataArray(
+        ice_values,
+        dims=("y", "x"),
+        coords=coords,
+        name="ice_thickness",
+        attrs={"units": "m", "geometry_input_mode": "generated"},
+    )
+    return topography, ice_thickness
+
+
+def write_input(data_array, input_dir, filename):
+    data_array.to_netcdf(input_dir / filename, mode="w")
+
+
+def main():
+    args = parse_args()
+    model_dir = Path("models") / args.model
+    if not model_dir.is_dir():
+        print(f"Error: directory '{model_dir}' does not exist.")
+        sys.exit(1)
+
+    config_path = model_dir / "config.yaml"
+    if not config_path.is_file():
+        print(f"Error: file '{config_path}' does not exist.")
+        sys.exit(1)
+
+    with config_path.open("r") as stream:
+        config = yaml.safe_load(stream)
     grid = config["grid"]
     paths = config.get("paths", {})
 
-output_dir = path / paths.get("output_folder", "output")
-output_dir.mkdir(parents=True, exist_ok=True)
+    input_dir = model_dir / "input"
+    input_dir.mkdir(parents=True, exist_ok=True)
+    output_dir = model_dir / paths.get("output_folder", "output")
+    output_dir.mkdir(parents=True, exist_ok=True)
 
-# --- GRID PARAMETERS ---
-dx = grid["dx"]
-dy = grid["dy"]
-Lx = grid["Lx"]
-Ly = grid["Ly"]
-rho_ice = grid.get("rho_ice", 920.0)
-rho_mantle = grid.get("rho_mantle", 3300.0)
-nx = int(Lx/dx+1)
-ny = int(Ly/dy+1)
+    input_mode = grid.get("input_mode", "generated")
+    if input_mode == "generated":
+        topography, ice_thickness = generated_geometry(grid)
+    elif input_mode == "netcdf":
+        topography, ice_thickness = load_netcdf_geometry(model_dir, grid)
+    else:
+        raise ValueError("grid.input_mode must be 'generated' or 'netcdf'")
 
-# get topography
-topotype = grid["topo_type"]
-if topotype == "gaussian":
-    mean = grid["mean"]
-    stdev = grid["stdev"]
-else:
-    mean = stdev = None
-topography = getTopography(nx, ny, topotype, mean, stdev, dx=dx, dy=dy, config=grid)
+    zeros = xr.zeros_like(topography)
+    inputs = {
+        "input_topography": topography,
+        "input_icethickness": ice_thickness,
+        "input_discharge": zeros.rename("discharge"),
+        "input_bmeltrate": zeros.rename("bmeltrate"),
+        "Input_smeltrate": zeros.rename("smeltrate"),
+        "input_D15": zeros.rename("D15"),
+    }
+    default_filenames = {
+        "input_topography": "input_topography.nc",
+        "input_icethickness": "input_icethickness.nc",
+        "input_discharge": "input_discharge.nc",
+        "input_bmeltrate": "input_bmeltrate.nc",
+        "Input_smeltrate": "input_smeltrate.nc",
+        "input_D15": "input_D15.nc",
+    }
+    for path_key, data_array in inputs.items():
+        write_input(data_array, input_dir, paths.get(path_key, default_filenames[path_key]))
 
-# get ice thickness and apply local isostatic bed depression
-ice_thickness, topography_updated = getIcethickness(
-    dy,
-    Ly,
-    nx,
-    ny,
-    topography,
-    rho_ice=rho_ice,
-    rho_mantle=rho_mantle,
-)
 
-# make empty grids
-discharge       = np.zeros_like(topography)
-bmr             = np.zeros_like(topography)
-smeltrate       = np.zeros_like(topography)
-D15             = np.zeros_like(topography)
-
-# write netcdf files
-da = xr.DataArray(
-    topography_updated,
-    dims=["y", "x"],
-    coords={
-        "x": np.arange(nx) * dx,
-        "y": np.arange(ny) * dx
-    },
-    name="topography")
-da.to_netcdf(f"models/{modelname}/input/input_topography.nc", mode="w")
-
-da = xr.DataArray(
-    ice_thickness,
-    dims=["y", "x"],
-    coords={
-        "x": np.arange(nx) * dx,
-        "y": np.arange(ny) * dx
-    },
-    name="ice_thickness")
-da.to_netcdf(f"models/{modelname}/input/input_icethickness.nc", mode="w")
-
-da = xr.DataArray(
-    discharge,
-    dims=["y", "x"],
-    coords={
-        "x": np.arange(nx) * dx,
-        "y": np.arange(ny) * dx
-    },
-    name="discharge")
-da.to_netcdf(f"models/{modelname}/input/input_discharge.nc", mode="w")
-
-da = xr.DataArray(
-    bmr,
-    dims=["y", "x"],
-    coords={
-        "x": np.arange(nx) * dx,
-        "y": np.arange(ny) * dx
-    },
-    name="bmeltrate")
-da.to_netcdf(f"models/{modelname}/input/input_bmeltrate.nc", mode="w")
-
-da = xr.DataArray(
-    smeltrate,
-    dims=["y", "x"],
-    coords={
-        "x": np.arange(nx) * dx,
-        "y": np.arange(ny) * dx
-    },
-    name="smeltrate")
-da.to_netcdf(f"models/{modelname}/input/input_smeltrate.nc", mode="w")
-
-da = xr.DataArray(
-    D15,
-    dims=["y", "x"],
-    coords={
-        "x": np.arange(nx) * dx,
-        "y": np.arange(ny) * dx
-    },
-    name="D15")
-da.to_netcdf(f"models/{modelname}/input/input_D15.nc", mode="w")
+if __name__ == "__main__":
+    main()

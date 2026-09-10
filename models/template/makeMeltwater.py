@@ -1,9 +1,18 @@
 import numpy as np
 import yaml
 import xarray as xr 
+import sys
+from pathlib import Path
 
-topography = xr.open_dataarray(f"input/input_topography.nc").values
-icethickness = xr.open_dataarray(f"input/input_icethickness.nc").values
+project_root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(project_root))
+
+from src.model_io import grid_geometry_from_dataarray, spatial_coordinates
+
+topography_da = xr.open_dataarray("input/input_topography.nc").load()
+icethickness_da = xr.open_dataarray("input/input_icethickness.nc").load()
+topography = topography_da.values
+icethickness = icethickness_da.values
 
 with open(f"config.yaml", "r") as f:
     config = yaml.safe_load(f)
@@ -11,12 +20,13 @@ with open(f"config.yaml", "r") as f:
     params_melt = config["meltwater"]
     
 # --- GRID PARAMETERS ---
-dx = grid["dx"]
-dy = grid["dy"]
-Lx = grid["Lx"]
-Ly = grid["Ly"]
-nx = int(Lx/dx+1)
-ny = int(Ly/dy+1)
+geometry = grid_geometry_from_dataarray(topography_da)
+dx = geometry.dx
+dy = geometry.dy
+Lx = geometry.Lx
+Ly = geometry.Ly
+nx = geometry.nx
+ny = geometry.ny
 
 def moulin_discharge_values(discharge, number_of_moulins):
     if np.isscalar(discharge):
@@ -63,9 +73,6 @@ else:
 da = xr.DataArray(
     smeltrate,
     dims=["y", "x"],
-    coords={
-        "x": np.arange(nx) * dx,
-        "y": np.arange(ny) * dy
-    },
+    coords=spatial_coordinates(topography_da),
     name="smeltrate")
 da.to_netcdf(f"input/input_smeltrate.nc", mode="w")

@@ -86,6 +86,37 @@ cd ../..
 python runmodel.py --model template
 ```
 
+### File-backed model domains
+
+Models can derive their grid geometry, bed topography, and ice thickness from
+a committed NetCDF dataset instead of generating them from YAML dimensions.
+Configure the model with:
+
+```yaml
+grid:
+  input_mode: netcdf
+  source_file: data/domain.nc
+  topography_variable: topography
+  ice_thickness_variable: ice_thickness
+  x_coordinate: x
+  y_coordinate: y
+  normalize_coordinates: true
+  mask_ice_free_cells: true
+```
+
+The source must contain regular, monotonic one-dimensional `x` and `y`
+coordinates in metres and finite `(y, x)` topography and nonnegative ice
+thickness. Descending coordinates are reordered during import. Grid shape,
+spacing, and extent are derived from those coordinates.
+The generated solver coordinates start at zero, while original projected
+coordinates and available two-dimensional longitude and latitude are retained
+as auxiliary coordinates.
+
+With `mask_ice_free_cells: true`, zero-thickness cells are inactive routing
+nodes and adjacent ice-covered cells act as margin outlets. Existing generated
+examples retain their legacy rectangular routing behavior unless this option
+is enabled.
+
 The model writes output to:
 
 ```text
@@ -217,6 +248,11 @@ It also includes small physics demonstration models based on the template grid:
 - `physics_deposition_allow_aggradation`: the same physics with unrestricted
   aggradation.
 - `physics_unconstrained`: effectively unconstrained width and sediment-flux cap.
+
+The regional `kangerlussuaq` example reads its domain and present-day bed and
+ice geometry from a supplied NetCDF file. It uses distributed surface melt and
+runs for one year with hourly time steps. Future file-backed domains may also
+supply spatially varying surface and basal melt fields.
 
 Run any example with:
 

@@ -21,6 +21,7 @@ import xarray as xr
 import yaml
 
 from src.TVEroder import getHydraulicHead
+from src.model_io import grid_geometry_from_dataarray
 
 
 FIGURES = [
@@ -671,8 +672,9 @@ def write_publication_figures(model, formats, time_index, dpi, shared_signed_lim
     output = xr.open_dataset(output_path)
     _, hydraulic_head = getHydraulicHead(ice_thickness.values, topography.values, k)
 
-    x = np.arange(int(grid["Lx"] / grid["dx"] + 1)) * grid["dx"]
-    y = np.arange(int(grid["Ly"] / grid["dy"] + 1)) * grid["dy"]
+    grid_geometry_from_dataarray(topography)
+    x = topography.coords["x"].values
+    y = topography.coords["y"].values
 
     for base_figure_spec in FIGURES:
         figure_spec = get_model_figure_spec(model, base_figure_spec, shared_signed_limits)
@@ -724,8 +726,10 @@ def write_time_panel_figures(model, formats, panel_count, dpi, shared_signed_lim
 
     output = xr.open_dataset(output_path)
     time_indices = get_time_panel_indices(output, panel_count)
-    x = np.arange(int(grid["Lx"] / grid["dx"] + 1)) * grid["dx"]
-    y = np.arange(int(grid["Ly"] / grid["dy"] + 1)) * grid["dy"]
+    if "x" not in output.coords or "y" not in output.coords:
+        raise ValueError("model output must define x and y coordinates")
+    x = output.coords["x"].values
+    y = output.coords["y"].values
     for base_figure_spec in FIGURES:
         figure_spec = get_time_panel_figure_spec(
             output,

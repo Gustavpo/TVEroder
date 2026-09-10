@@ -9,7 +9,68 @@ from datetime import datetime
 import warnings
 warnings.filterwarnings('ignore') 
 
-def getSubglacialMeltwater(nx, ny, Lx, Ly, bmr, moulin_melt, ice_thickness, phi, FlowRouter):
+def get_ice_margin_mask(active_mask):
+    """Return active cells that border the inactive domain in 8-connectivity."""
+    active_mask = np.asarray(active_mask, dtype=bool)
+    padded = np.pad(active_mask, 1, mode="constant", constant_values=False)
+    surrounded = np.ones_like(active_mask, dtype=bool)
+    ny, nx = active_mask.shape
+    for row_offset in (-1, 0, 1):
+        for col_offset in (-1, 0, 1):
+            if row_offset == 0 and col_offset == 0:
+                continue
+            surrounded &= padded[
+                1 + row_offset:1 + row_offset + ny,
+                1 + col_offset:1 + col_offset + nx,
+            ]
+    return active_mask & ~surrounded
+
+
+def build_flow_routing_grid(nx, ny, Lx, Ly, ice_thickness, mask_ice_free_cells=False):
+    """Build a raster grid, optionally excluding ice-free cells from routing."""
+    if not mask_ice_free_cells:
+        return fs.RasterGrid.from_length(
+            [ny, nx], [Ly, Lx], fs.NodeStatus.FIXED_VALUE
+        )
+
+    active_mask = np.isfinite(ice_thickness) & (ice_thickness > 0.0)
+    if not np.any(active_mask):
+        raise ValueError("ice-mask routing requires at least one ice-covered cell")
+
+    margin_mask = get_ice_margin_mask(active_mask)
+    node_status = {
+        tuple(index): fs.NodeStatus.GHOST
+        for index in np.argwhere(~active_mask)
+    }
+    node_status.update(
+        {
+            tuple(index): fs.NodeStatus.FIXED_VALUE
+            for index in np.argwhere(margin_mask)
+        }
+    )
+    return fs.RasterGrid.from_length(
+        [ny, nx],
+        [Ly, Lx],
+        fs.NodeStatus.FIXED_VALUE,
+        node_status,
+    )
+
+
+def build_flow_graph(grid, flow_router):
+    if flow_router == 'single':
+        return fs.FlowGraph(
+            grid,
+            [fs.SingleFlowRouter(), fs.MSTSinkResolver(), fs.SingleFlowRouter()],
+        )
+    if flow_router == 'multi':
+        return fs.FlowGraph(
+            grid,
+            [fs.SingleFlowRouter(), fs.MSTSinkResolver(), fs.MultiFlowRouter()],
+        )
+    raise ValueError("FlowRouter must be 'single' or 'multi'")
+
+
+def getSubglacialMeltwater(nx, ny, Lx, Ly, bmr, moulin_melt, ice_thickness, phi, FlowRouter, mask_ice_free_cells=False):
     
     """
     Calculates the Subglacial Meltwater Discharge using a basal melt rate (uniform or gridded) and surface melt routed through moulins
@@ -29,16 +90,15 @@ def getSubglacialMeltwater(nx, ny, Lx, Ly, bmr, moulin_melt, ice_thickness, phi,
         subglacial_discharge: subglacial water discharge [m^3/s]
     """
    
-    subglacial_water_flux = moulin_melt+bmr #should be L/T (m/s)
-    
-    grid = fs.RasterGrid.from_length([ny, nx], [Ly, Lx], fs.NodeStatus.FIXED_VALUE)
+    subglacial_water_flux = np.asarray(moulin_melt + bmr).copy() #should be L/T (m/s)
+    active_mask = np.isfinite(ice_thickness) & (ice_thickness > 0.0)
+    if mask_ice_free_cells:
+        subglacial_water_flux[~active_mask] = 0.0
 
-    if FlowRouter == 'single':
-        flow_graph = fs.FlowGraph(grid, [fs.SingleFlowRouter(), fs.MSTSinkResolver(), fs.SingleFlowRouter()])
-    elif FlowRouter == 'multi':
-        flow_graph = fs.FlowGraph(grid, [fs.SingleFlowRouter(), fs.MSTSinkResolver(), fs.MultiFlowRouter()])
-    else:
-        print('Error: FlowRouter has options *single* or *multi*')
+    grid = build_flow_routing_grid(
+        nx, ny, Lx, Ly, ice_thickness, mask_ice_free_cells
+    )
+    flow_graph = build_flow_graph(grid, FlowRouter)
     
     rho_water = 1000
     g = 9.81
@@ -46,7 +106,7 @@ def getSubglacialMeltwater(nx, ny, Lx, Ly, bmr, moulin_melt, ice_thickness, phi,
 
     hydraulic_head_updated = flow_graph.update_routes(hydraulic_head)    
     subglacial_discharge = flow_graph.accumulate(subglacial_water_flux)
-    subglacial_discharge[ice_thickness==0] = 0.0
+    subglacial_discharge[~active_mask] = 0.0
     subglacial_discharge[np.isnan(subglacial_discharge)] = 0.0
     
     return subglacial_water_flux, subglacial_discharge
@@ -291,7 +351,7 @@ def combine_grid_changes(narrow_scaled, narrow_mask, neighbor_change, deposition
     return final_change
 
 
-def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, eta, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None, saved_step_indices=None, maintain_fixed_ice_surface=True, deposition_mode="cap_initial_bed"):
+def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, eta, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None, saved_step_indices=None, maintain_fixed_ice_surface=True, deposition_mode="cap_initial_bed", mask_ice_free_cells=False):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
@@ -331,6 +391,8 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         deposition_mode: controls how negative net_change modifies the bed.
             Options are 'zero_deposition', 'cap_initial_bed', and
             'allow_aggradation'.
+        mask_ice_free_cells: exclude zero-ice cells from routing and treat
+            adjacent ice-covered cells as fixed-value margin outlets
 
     Returns:
         output: dictionary with output arrays
@@ -352,6 +414,10 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
     initial_topo = topo.copy()
     erosion_rate = np.zeros_like(topo)
     deposition_rate = np.zeros_like(topo)
+    active_mask = np.isfinite(ice_thickness) & (ice_thickness > 0.0)
+    grid = build_flow_routing_grid(
+        nx, ny, Lx, Ly, ice_thickness, mask_ice_free_cells
+    )
 
     if print_all_time_steps:
         if saved_step_indices is None:
@@ -373,18 +439,15 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         
         hh = phi / (1000 * 9.81)
         
-        grid = fs.RasterGrid.from_length([ny, nx], [Ly, Lx], fs.NodeStatus.FIXED_VALUE)
-
-        if FlowRouter == 'single':
-            flow_graph = fs.FlowGraph(grid, [fs.SingleFlowRouter(), fs.MSTSinkResolver(), fs.SingleFlowRouter()])
-        elif FlowRouter == 'multi':
-            flow_graph = fs.FlowGraph(grid, [fs.SingleFlowRouter(), fs.MSTSinkResolver(), fs.MultiFlowRouter()])
-        else:
-            print('Error: FlowRouter has options *single* or *multi*')
+        flow_graph = build_flow_graph(grid, FlowRouter)
 
         hh_updated = flow_graph.update_routes(hh)
         subglacial_discharge = flow_graph.accumulate(subglacial_water_flux)
-        discharge_mask = subglacial_discharge > 0
+        if mask_ice_free_cells:
+            subglacial_discharge[~active_mask] = 0.0
+            discharge_mask = (subglacial_discharge > 0) & active_mask
+        else:
+            discharge_mask = subglacial_discharge > 0
         hh_dy, hh_dx = np.gradient(hh_updated, dy, dx)
 
         graph = flow_graph.impl()
@@ -566,6 +629,8 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         )
         # clean any bad values
         final_change[~np.isfinite(final_change)] = 0.0
+        if mask_ice_free_cells:
+            final_change[~active_mask] = 0.0
 
         final_change[np.isnan(final_change)] = 0
 
@@ -583,6 +648,12 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
             ice_thickness = np.maximum(ice_thickness + applied_dz, 0.0)
         erosion_depth = initial_topo - topo
         phi = rho_water*g*topo + k*rho_ice*g*ice_thickness
+
+        if mask_ice_free_cells:
+            slope_along_line[~active_mask] = 0.0
+            width[~active_mask] = 0.0
+            slope_along_line[~np.isfinite(slope_along_line)] = 0.0
+            width[~np.isfinite(width)] = 0.0
 
         progress = int(100 * (num + 1) / nsteps)
 

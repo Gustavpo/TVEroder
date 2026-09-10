@@ -4,6 +4,7 @@ import xarray as xr
 import argparse
 
 from src.TVEroder import getSubglacialMeltwater, getHydraulicHead, TunnelEroder
+from src.model_io import grid_geometry_from_dataarray, spatial_coordinates
 from pathlib import Path
 
 parser = argparse.ArgumentParser()
@@ -76,26 +77,29 @@ with open(f"{base_dir}/config.yaml", "r") as f:
 
     # Load NetCDF arrays
     paths = config["paths"]
-    data = dict(
-                discharge       = xr.open_dataarray(base_dir_input / paths["input_discharge"]).values,
-                topography      = xr.open_dataarray(base_dir_input / paths["input_topography"]).values,
-                icethickness    = xr.open_dataarray(base_dir_input / paths["input_icethickness"]).values,
-                bmeltrate       = xr.open_dataarray(base_dir_input / paths["input_bmeltrate"]).values,
-                smeltrate       = xr.open_dataarray(base_dir_input / paths["Input_smeltrate"]).values,
-                D15             = xr.open_dataarray(base_dir_input / paths["input_D15"]).values
+    input_arrays = dict(
+                discharge       = xr.open_dataarray(base_dir_input / paths["input_discharge"]).load(),
+                topography      = xr.open_dataarray(base_dir_input / paths["input_topography"]).load(),
+                icethickness    = xr.open_dataarray(base_dir_input / paths["input_icethickness"]).load(),
+                bmeltrate       = xr.open_dataarray(base_dir_input / paths["input_bmeltrate"]).load(),
+                smeltrate       = xr.open_dataarray(base_dir_input / paths["Input_smeltrate"]).load(),
+                D15             = xr.open_dataarray(base_dir_input / paths["input_D15"]).load()
     )
+    data = {name: data_array.values for name, data_array in input_arrays.items()}
     outputfolder = base_dir / (args.output_folder or paths['output_folder'])
     outputfolder.mkdir(parents=True, exist_ok=True)
 
 # --- GRID PARAMETERS ---
-dx   = grid["dx"]
-dy   = grid["dy"]
-Lx   = grid["Lx"]
-Ly   = grid["Ly"]
-#nx   = grid["nx"]
-#ny   = grid["ny"]
-nx = int(Lx/dx+1)
-ny = int(Ly/dy+1)
+geometry = grid_geometry_from_dataarray(input_arrays["topography"])
+dx = geometry.dx
+dy = geometry.dy
+Lx = geometry.Lx
+Ly = geometry.Ly
+nx = geometry.nx
+ny = geometry.ny
+for name, data_array in input_arrays.items():
+    if data_array.dims != ("y", "x") or data_array.shape != (ny, nx):
+        raise ValueError(f"input {name} does not match the topography grid")
 
 
 # --- TUNNEL ERODER PHYSICS ---
@@ -132,6 +136,7 @@ diagnostics_flag = numerics.get("diagnostics", False)
 diagnostics_dir = outputfolder / "diagnostics"
 maintain_fixed_ice_surface = numerics.get("maintain_fixed_ice_surface", True)
 deposition_mode = args.deposition_mode or numerics.get("deposition_mode", "cap_initial_bed")
+mask_ice_free_cells = grid.get("mask_ice_free_cells", False)
 
 # --- GET INITIAL HYDRAULIC POTENTIAL ---
 phi, hhead = getHydraulicHead(data['icethickness'], data['topography'], k)
@@ -140,7 +145,8 @@ phi, hhead = getHydraulicHead(data['icethickness'], data['topography'], k)
 subglacial_water_flux, subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx, Ly, 
                                                           bmr, data['smeltrate'], 
                                                           data['icethickness'], phi, 
-                                                          flow_router_tunnel)
+                                                          flow_router_tunnel,
+                                                          mask_ice_free_cells)
 
 # --- RUN MODEL ---
 print_all_time_steps = output_mode != "final"
@@ -150,25 +156,32 @@ output = TunnelEroder(nsteps, dt,
                       subglacial_water_flux, subglacial_discharge, data['topography'], data['icethickness'], 
                       flow_router_tunnel, channel_orientation, orientation_downstream_cells,
                       diagnostics_flag, print_all_time_steps, diagnostics_dir, saved_step_indices,
-                      maintain_fixed_ice_surface, deposition_mode)
+                      maintain_fixed_ice_surface, deposition_mode, mask_ice_free_cells)
+
+output_coords = spatial_coordinates(input_arrays["topography"])
+output_attrs = {
+    name: value
+    for name, value in input_arrays["topography"].attrs.items()
+    if name.startswith("geometry_") or name.startswith("source_")
+}
 
 if saved_step_indices is not None:
     time = saved_step_indices * dt
-    x = np.linspace(0, Lx, nx)
-    y = np.linspace(0, Ly, ny)
 
     ds = xr.Dataset(
         {key: (("time", "y", "x"), value) for key, value in output.items()},
         coords={
             "time": time,
             "model_step": ("time", saved_step_indices),
-            "y": y,
-            "x": x,
+            **output_coords,
         },
+        attrs=output_attrs,
     )
 else:
     ds = xr.Dataset(
-        {key: (("y", "x"), value) for key, value in output.items()}
+        {key: (("y", "x"), value) for key, value in output.items()},
+        coords=output_coords,
+        attrs=output_attrs,
     )
 
 ds.to_netcdf(f"{outputfolder}/outputfile.nc")

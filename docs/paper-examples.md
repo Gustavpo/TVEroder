@@ -1,11 +1,14 @@
 # Paper Example Models
 
-The repository includes two groups of publication-oriented model setups:
+The repository includes synthetic publication-oriented model setups and a
+regional file-backed example:
 
 - conceptual examples that illustrate how water-input geometry, routing mode,
   and bed roughness affect subglacial discharge and erosion patterns;
 - small physics examples that isolate individual model controls on the template
   grid.
+- a Kangerlussuaq example whose domain, bed topography, and ice thickness come
+  directly from a supplied NetCDF dataset.
 
 All examples live as flat model directories under `models/` and can be run with
 the same command-line workflow.
@@ -37,6 +40,27 @@ Publication figures can also be regenerated from existing model outputs:
 .venv/bin/python makePublicationFigures.py --group conceptual
 .venv/bin/python makePublicationFigures.py --model <model_name>
 ```
+
+## Regional File-backed Model
+
+### `kangerlussuaq`
+
+This example reads `models/kangerlussuaq/data/Kangerlussuaq_66.88N_51.00W.nc`
+instead of constructing its domain and geometry from `grid.Lx`, `grid.Ly`, and
+`grid.topo_type`. The file supplies a 109 by 433 regular grid at 463 m spacing,
+present-day sub-ice bed topography, ice thickness, projected coordinates, and
+two-dimensional longitude and latitude.
+
+The input workflow normalizes solver coordinates to a local origin while
+preserving the source projected and geographic coordinates. Ice-free cells are
+excluded from flow routing, and neighboring ice-covered cells are treated as
+margin outlets.
+
+The example uses distributed surface melt and runs for one year with hourly
+time steps. Its melt rate and physical parameters should be reviewed before
+results are incorporated into the manuscript. A future regional NetCDF may
+also provide spatially varying surface and basal melt fields; configuration
+forcing remains the current fallback.
 
 Single-panel figures are written to:
 
@@ -354,4 +378,3 @@ Numerical reference outputs for these examples are frozen under
 ```text
 docs/regression-baselines.md
 ```
-

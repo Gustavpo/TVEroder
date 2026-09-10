@@ -21,6 +21,7 @@ import yaml
 import xarray as xr
 
 from TVEroder import getSubglacialMeltwater, getHydraulicHead
+from model_io import grid_geometry_from_dataarray
 
 
 # In[2]:
@@ -43,18 +44,19 @@ with open(f"config.yaml", "r") as f:
     params_melt = config["meltwater"]
     paths = config["paths"]
 
-topography = xr.open_dataarray('input/input_topography.nc').values
-icethickness = xr.open_dataarray('input/input_icethickness.nc').values
+topography_da = xr.open_dataarray('input/input_topography.nc').load()
+icethickness_da = xr.open_dataarray('input/input_icethickness.nc').load()
+topography = topography_da.values
+icethickness = icethickness_da.values
 
 # --- GRID PARAMETERS ---
-dx   = grid["dx"]
-dy   = grid["dy"]
-Lx   = grid["Lx"]
-Ly   = grid["Ly"]
-#nx   = grid["nx"]
-#ny   = grid["ny"]
-nx = int(Lx/dx+1)
-ny = int(Ly/dy+1)
+geometry = grid_geometry_from_dataarray(topography_da)
+dx = geometry.dx
+dy = geometry.dy
+Lx = geometry.Lx
+Ly = geometry.Ly
+nx = geometry.nx
+ny = geometry.ny
 
 # --- TUNNEL ERODER PHYSICS ---
 K1      = params_erosion["K1"]
@@ -78,7 +80,7 @@ inspection_dir.mkdir(parents=True, exist_ok=True)
 
 # --- GET INITIAL HYDRAULIC POTENTIAL ---
 initial_phi, initial_hhead = getHydraulicHead(icethickness, topography, k)
-s_hhead = np.gradient(initial_hhead, dx)
+s_hhead = np.gradient(initial_hhead, dy, dx)
 
 # --- GET INITIAL SUBGLACIAL DISCHARGE ---
 
@@ -87,7 +89,8 @@ meltwater_input = xr.open_dataarray("input/input_smeltrate.nc").values
 subglacial_water_flux, initial_subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx, Ly, 
                                                           bmr, meltwater_input,
                                                           icethickness, initial_phi, 
-                                                          flow_router_tunnel)
+                                                          flow_router_tunnel,
+                                                          grid.get("mask_ice_free_cells", False))
 
 printflag = True
 if printflag == True:
