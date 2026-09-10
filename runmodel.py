@@ -118,10 +118,6 @@ flow_router_tunnel = params_erosion["FlowRouter"]
 channel_orientation = params_erosion["channel_orientation"]
 orientation_downstream_cells = params_erosion["orientation_downstream_cells"]
 
-# --- MELTWATER PHYSICS ---
-bmr          = params_melt["bmr"]
-flow_router_melt = params_melt["FlowRouter"]
-
 # --- NUMERICAL PARAMETERS ---
 nsteps = numerics["nsteps"]
 dt = numerics["dt"]
@@ -142,9 +138,9 @@ mask_ice_free_cells = grid.get("mask_ice_free_cells", False)
 phi, hhead = getHydraulicHead(data['icethickness'], data['topography'], k)
 
 # --- GET INITIAL SUBGLACIAL DISCHARGE ---
-subglacial_water_flux, subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx, Ly, 
-                                                          bmr, data['smeltrate'], 
-                                                          data['icethickness'], phi, 
+subglacial_water_flux, subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx, Ly,
+                                                          data['bmeltrate'], data['smeltrate'],
+                                                          data['icethickness'], phi,
                                                           flow_router_tunnel,
                                                           mask_ice_free_cells)
 

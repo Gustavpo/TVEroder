@@ -25,12 +25,12 @@ TunnelEroder:
   channel_orientation: 'routing_path'
   orientation_downstream_cells: 1
 
-# This distributed forcing is provisional and should be reviewed before the
-# Kangerlussuaq model is used as a scientific experiment.
 meltwater:
-  surface_input_type: 'distributed'
-  surface_melt_rate: 1.0e-8
-  bmr: 0.0
+  source_file: 'data/Kangerlussuaq_66.88N_51.00W_constant_melt.nc'
+  surface_input_type: 'netcdf'
+  surface_melt_variable: 'surface_melt_rate'
+  basal_input_type: 'netcdf'
+  basal_melt_variable: 'basal_melt_rate'
   FlowRouter: 'multi'
 
 # One year with hourly time steps. Output is limited to the final state.

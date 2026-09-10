@@ -68,8 +68,7 @@ k       = params_erosion["k"]
 flow_router_tunnel = params_erosion["FlowRouter"]
 
 # --- MELTWATER PHYSICS ---
-bmr          = params_melt["bmr"]
-flow_router_melt = params_melt["FlowRouter"]
+basal_melt = xr.open_dataarray("input/input_bmeltrate.nc").values
 
 # --- NUMERICAL PARAMETERS ---
 nsteps = numerics["nsteps"]
@@ -87,7 +86,7 @@ s_hhead = np.gradient(initial_hhead, dy, dx)
 meltwater_input = xr.open_dataarray("input/input_smeltrate.nc").values
 
 subglacial_water_flux, initial_subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx, Ly, 
-                                                          bmr, meltwater_input,
+                                                          basal_melt, meltwater_input,
                                                           icethickness, initial_phi, 
                                                           flow_router_tunnel,
                                                           grid.get("mask_ice_free_cells", False))
@@ -105,7 +104,7 @@ if printflag == True:
     print('Parameters:')
     print('D15 = ',D15_val)
     print('Flow router = ',flow_router_tunnel)
-    print('Basal melt rate = ',bmr)
+    print('Basal melt rate range (m/s) = ',np.nanmin(basal_melt), 'to', np.nanmax(basal_melt))
     print('Surface input type = ',params_melt["surface_input_type"])
     print('------------------------')
     print('Number of time steps = ',nsteps)

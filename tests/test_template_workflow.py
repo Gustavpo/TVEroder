@@ -37,7 +37,12 @@ from src.TVEroder import (
     combine_grid_changes,
     getSubglacialMeltwater,
 )
-from src.model_io import grid_geometry_from_dataarray
+from src.model_io import (
+    SECONDS_PER_YEAR,
+    grid_geometry_from_dataarray,
+    load_netcdf_melt_rate,
+    melt_rate_to_metres_per_second,
+)
 from src.utilityFunctions import getIcethickness, getTopography
 
 
@@ -48,6 +53,7 @@ FIXTURE_MODELS_DIR = REPO_ROOT / "tests" / "fixtures" / "models"
 WIDE_CHANNEL_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "wide_channel"
 ZERO_DISCHARGE_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "zero_discharge"
 WIDTH_LIMITED_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "models" / "width_limited"
+KANGERLUSSUAQ_DIR = MODELS_DIR / "kangerlussuaq"
 DEPOSITION_MODEL_DIRS = {
     "zero_deposition": MODELS_DIR / "physics_deposition_zero",
     "cap_initial_bed": MODELS_DIR / "physics_deposition_cap_initial_bed",
@@ -156,7 +162,6 @@ def test_model_configs_match_required_contract():
         ("TunnelEroder", "channel_orientation"),
         ("TunnelEroder", "orientation_downstream_cells"),
         ("meltwater", "surface_input_type"),
-        ("meltwater", "bmr"),
         ("meltwater", "FlowRouter"),
         ("numerics", "nsteps"),
         ("numerics", "dt"),
@@ -236,8 +241,25 @@ def test_model_configs_match_required_contract():
                 assert len(moulin_discharge) == number_of_moulins
         elif surface_input_type == "distributed":
             assert "surface_melt_rate" in config["meltwater"]
+        elif surface_input_type == "netcdf":
+            assert "surface_melt_variable" in config["meltwater"]
         else:
             raise AssertionError(f"{config_path} has unsupported surface_input_type: {surface_input_type}")
+
+        basal_input_type = config["meltwater"].get("basal_input_type", "uniform")
+        if basal_input_type == "uniform":
+            assert "bmr" in config["meltwater"]
+        elif basal_input_type == "netcdf":
+            assert "basal_melt_variable" in config["meltwater"]
+        else:
+            raise AssertionError(
+                f"{config_path} has unsupported basal_input_type: {basal_input_type}"
+            )
+
+        if surface_input_type == "netcdf" or basal_input_type == "netcdf":
+            melt_source = config["meltwater"].get("source_file", grid.get("source_file"))
+            assert melt_source is not None
+            assert (config_path.parent / melt_source).is_file()
 
         assert (config_path.parent / "makeMeltwater.py").exists()
         if config["numerics"]["inspect"]:
@@ -336,7 +358,14 @@ def test_netcdf_geometry_is_imported_without_recomputing_ice_or_topography():
                 "ice_thickness_variable": "ice",
                 "normalize_coordinates": True,
                 "mask_ice_free_cells": True,
-            }
+            },
+            "meltwater": {
+                "source_file": "data/domain.nc",
+                "surface_input_type": "netcdf",
+                "surface_melt_variable": "surface_melt",
+                "basal_input_type": "netcdf",
+                "basal_melt_variable": "basal_melt",
+            },
         },
     )
     try:
@@ -360,12 +389,16 @@ def test_netcdf_geometry_is_imported_without_recomputing_ice_or_topography():
         )
         lon = np.linspace(-51.0, -50.0, bed.size).reshape(bed.shape)
         lat = np.linspace(66.0, 67.0, bed.size).reshape(bed.shape)
+        surface_melt = np.full(bed.shape, 2.0e-8)
+        basal_melt = np.full(bed.shape, 3.0e-9)
         xr.Dataset(
             {
                 "bed": (("y", "x"), bed, {"units": "m"}),
                 "ice": (("y", "x"), ice, {"units": "m"}),
                 "lon": (("y", "x"), lon, {"units": "degrees_east"}),
                 "lat": (("y", "x"), lat, {"units": "degrees_north"}),
+                "surface_melt": (("y", "x"), surface_melt, {"units": "m s-1"}),
+                "basal_melt": (("y", "x"), basal_melt, {"units": "m/s"}),
             },
             coords={
                 "x": ("x", source_x, {"units": "m"}),
@@ -395,6 +428,20 @@ def test_netcdf_geometry_is_imported_without_recomputing_ice_or_topography():
         assert geometry.Ly == 500.0
 
         run_command([sys.executable, "makeMeltwater.py"], cwd=model_dir)
+        imported_surface_melt = xr.open_dataarray(
+            model_dir / "input" / "input_smeltrate.nc"
+        )
+        imported_basal_melt = xr.open_dataarray(
+            model_dir / "input" / "input_bmeltrate.nc"
+        )
+        active = ice > 0.0
+        assert np.all(imported_surface_melt.values[active] == 2.0e-8)
+        assert np.all(imported_surface_melt.values[~active] == 0.0)
+        assert np.all(imported_basal_melt.values[active] == 3.0e-9)
+        assert np.all(imported_basal_melt.values[~active] == 0.0)
+        assert imported_surface_melt.attrs["meltwater_source_variable"] == "surface_melt"
+        assert imported_basal_melt.attrs["meltwater_source_variable"] == "basal_melt"
+
         run_command([sys.executable, "runmodel.py", "--model", model_name])
         with xr.open_dataset(model_dir / "output" / "outputfile.nc") as output:
             inactive = ice == 0.0
@@ -556,6 +603,95 @@ def test_distributed_surface_melt_rate_applies_over_ice_covered_cells():
     finally:
         if model_dir.exists():
             shutil.rmtree(model_dir)
+
+
+def test_uniform_basal_melt_rate_is_written_to_input_grid():
+    model_name = "_test_uniform_basal_melt"
+    basal_melt_rate = 2.0e-9
+    model_dir = copy_model_fixture(
+        WIDE_CHANNEL_FIXTURE_DIR,
+        model_name,
+        {"meltwater": {"bmr": basal_melt_rate}},
+    )
+    try:
+        run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
+        run_command([sys.executable, "makeMeltwater.py"], cwd=model_dir)
+        basal_melt = xr.open_dataarray(model_dir / "input" / "input_bmeltrate.nc")
+
+        assert np.all(basal_melt.values == basal_melt_rate)
+        assert basal_melt.attrs["units"] == "m s-1"
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
+def test_melt_rate_units_are_converted_to_metres_per_second():
+    annual_rate = xr.DataArray([1.0], attrs={"units": "m yr-1"})
+    millimetres_per_year = xr.DataArray([1000.0], attrs={"units": "mm/yr"})
+
+    converted_annual = melt_rate_to_metres_per_second(annual_rate, "annual_rate")
+    converted_millimetres = melt_rate_to_metres_per_second(
+        millimetres_per_year, "millimetres_per_year"
+    )
+
+    assert converted_annual.item() == pytest.approx(1.0 / SECONDS_PER_YEAR)
+    assert converted_millimetres.item() == pytest.approx(1.0 / SECONDS_PER_YEAR)
+    assert converted_annual.attrs["units"] == "m s-1"
+
+
+def test_kangerlussuaq_constant_melt_dataset_matches_documented_forcing():
+    dataset_path = (
+        KANGERLUSSUAQ_DIR
+        / "data"
+        / "Kangerlussuaq_66.88N_51.00W_constant_melt.nc"
+    )
+    with xr.open_dataset(dataset_path) as dataset:
+        active = dataset["ice_thickness"].values > 0.0
+        surface = dataset["surface_melt_rate"].values
+        basal = dataset["basal_melt_rate"].values
+
+        assert np.allclose(surface[active], 1.0e-8)
+        assert np.all(surface[~active] == 0.0)
+        assert np.all(basal == 0.0)
+        assert dataset["surface_melt_rate"].attrs["units"] == "m s-1"
+        assert dataset["basal_melt_rate"].attrs["units"] == "m s-1"
+        assert dataset.attrs["derived_from"] == "Kangerlussuaq_66.88N_51.00W.nc"
+
+
+@pytest.mark.parametrize(
+    ("units", "source_x", "value", "error"),
+    [
+        ("kg m-2", [10.0, 11.0], 1.0e-8, "units must be convertible"),
+        ("m s-1", [10.0, 12.0], 1.0e-8, "x coordinates do not match"),
+        ("m s-1", [10.0, 11.0], -1.0e-8, "negative values"),
+    ],
+)
+def test_netcdf_melt_rate_rejects_invalid_fields(tmp_path, units, source_x, value, error):
+    source_y = np.array([20.0, 21.0])
+    source_path = tmp_path / "forcing.nc"
+    xr.Dataset(
+        {"melt": (("y", "x"), np.full((2, 2), value), {"units": units})},
+        coords={"x": source_x, "y": source_y},
+    ).to_netcdf(source_path)
+    target = xr.DataArray(
+        np.ones((2, 2)),
+        dims=("y", "x"),
+        coords={
+            "x": [0.0, 1.0],
+            "y": [0.0, 1.0],
+            "source_x": ("x", [10.0, 11.0]),
+            "source_y": ("y", source_y),
+        },
+    )
+
+    with pytest.raises(ValueError, match=error):
+        load_netcdf_melt_rate(
+            tmp_path,
+            {},
+            {"source_file": source_path.name},
+            "melt",
+            target,
+        )
 
 
 def test_moulin_discharge_list_must_match_moulin_count():

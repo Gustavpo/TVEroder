@@ -57,10 +57,11 @@ excluded from flow routing, and neighboring ice-covered cells are treated as
 margin outlets.
 
 The example uses distributed surface melt and runs for one year with hourly
-time steps. Its melt rate and physical parameters should be reviewed before
-results are incorporated into the manuscript. A future regional NetCDF may
-also provide spatially varying surface and basal melt fields; configuration
-forcing remains the current fallback.
+time steps. A reproducibly generated forcing NetCDF contains
+`surface_melt_rate = 1.0e-8 m/s` over the ice and `basal_melt_rate = 0 m/s`.
+Its melt rate and physical parameters should be reviewed before results are
+incorporated into the manuscript. A future version may replace the zero basal
+field with interpolated Greenland basal-melt data.
 
 Single-panel figures are written to:
 

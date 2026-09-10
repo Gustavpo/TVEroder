@@ -117,6 +117,24 @@ nodes and adjacent ice-covered cells act as margin outlets. Existing generated
 examples retain their legacy rectangular routing behavior unless this option
 is enabled.
 
+Surface and basal melt can independently come from configuration or a NetCDF
+on the imported geometry grid. For example:
+
+```yaml
+meltwater:
+  source_file: data/domain_with_melt.nc
+  surface_input_type: netcdf
+  surface_melt_variable: surface_melt_rate
+  basal_input_type: netcdf
+  basal_melt_variable: basal_melt_rate
+```
+
+Existing `moulin` and `distributed` surface inputs remain available. Basal melt
+defaults to the uniform configured `bmr` when `basal_input_type` is omitted.
+NetCDF melt-rate units must be convertible to metres per second, coordinates
+must match the imported geometry, and negative rates are rejected because
+basal freezing is not yet modeled.
+
 The model writes output to:
 
 ```text
@@ -251,8 +269,9 @@ It also includes small physics demonstration models based on the template grid:
 
 The regional `kangerlussuaq` example reads its domain and present-day bed and
 ice geometry from a supplied NetCDF file. It uses distributed surface melt and
-runs for one year with hourly time steps. Future file-backed domains may also
-supply spatially varying surface and basal melt fields.
+runs for one year with hourly time steps. Its current forcing NetCDF supplies a
+constant `1.0e-8 m/s` surface melt field and a zero basal melt field. A later
+dataset may replace the basal field with spatially varying Greenland data.
 
 Run any example with:
 

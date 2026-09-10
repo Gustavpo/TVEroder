@@ -5,6 +5,9 @@ import numpy as np
 import xarray as xr
 
 
+SECONDS_PER_YEAR = 365.25 * 24.0 * 60.0 * 60.0
+
+
 @dataclass(frozen=True)
 class GridGeometry:
     x: np.ndarray
@@ -75,6 +78,101 @@ def spatial_coordinates(data_array):
         if name in data_array.coords:
             coords[name] = data_array.coords[name]
     return coords
+
+
+def melt_rate_to_metres_per_second(data_array, variable_name):
+    units = str(data_array.attrs.get("units", "")).strip().lower()
+    normalized = units.replace(" ", "").replace("**", "^").replace("−", "-")
+    factors = {
+        "m/s": 1.0,
+        "ms-1": 1.0,
+        "ms^-1": 1.0,
+        "m/yr": 1.0 / SECONDS_PER_YEAR,
+        "myr-1": 1.0 / SECONDS_PER_YEAR,
+        "myr^-1": 1.0 / SECONDS_PER_YEAR,
+        "m/year": 1.0 / SECONDS_PER_YEAR,
+        "myear-1": 1.0 / SECONDS_PER_YEAR,
+        "ma-1": 1.0 / SECONDS_PER_YEAR,
+        "mm/yr": 1.0e-3 / SECONDS_PER_YEAR,
+        "mmyr-1": 1.0e-3 / SECONDS_PER_YEAR,
+        "mmyr^-1": 1.0e-3 / SECONDS_PER_YEAR,
+    }
+    if normalized not in factors:
+        raise ValueError(
+            f"{variable_name} units must be convertible to m/s, got "
+            f"{units or 'missing units'}"
+        )
+    converted = data_array.astype(float) * factors[normalized]
+    converted.attrs = {
+        **data_array.attrs,
+        "source_units": units,
+        "units": "m s-1",
+    }
+    return converted
+
+
+def load_netcdf_melt_rate(model_dir, grid_config, melt_config, variable_name, target_grid):
+    source_file = melt_config.get("source_file", grid_config.get("source_file"))
+    if source_file is None:
+        raise ValueError("NetCDF melt input requires meltwater.source_file or grid.source_file")
+    source_path = Path(model_dir) / source_file
+    if not source_path.is_file():
+        raise FileNotFoundError(f"meltwater source file does not exist: {source_path}")
+
+    x_name = grid_config.get("x_coordinate", "x")
+    y_name = grid_config.get("y_coordinate", "y")
+    with xr.open_dataset(source_path) as source:
+        missing = [name for name in (variable_name, x_name, y_name) if name not in source]
+        if missing:
+            raise ValueError(
+                f"meltwater source is missing required variables: {', '.join(missing)}"
+            )
+        rate = source[variable_name].load()
+
+    rename = {}
+    if x_name != "x":
+        rename[x_name] = "x"
+    if y_name != "y":
+        rename[y_name] = "y"
+    if rename:
+        rate = rate.rename(rename)
+    if rate.dims != ("y", "x"):
+        raise ValueError(f"{variable_name} must have dimensions ('y', 'x')")
+    if rate.coords["x"].size > 1 and rate.coords["x"].values[1] < rate.coords["x"].values[0]:
+        rate = rate.sortby("x")
+    if rate.coords["y"].size > 1 and rate.coords["y"].values[1] < rate.coords["y"].values[0]:
+        rate = rate.sortby("y")
+
+    source_x = target_grid.coords.get("source_x", target_grid.coords["x"])
+    source_y = target_grid.coords.get("source_y", target_grid.coords["y"])
+    if rate.shape != target_grid.shape:
+        raise ValueError(f"{variable_name} shape does not match the imported geometry")
+    if not np.allclose(rate.coords["x"].values, source_x.values):
+        raise ValueError(f"{variable_name} x coordinates do not match the imported geometry")
+    if not np.allclose(rate.coords["y"].values, source_y.values):
+        raise ValueError(f"{variable_name} y coordinates do not match the imported geometry")
+
+    rate = melt_rate_to_metres_per_second(rate, variable_name)
+    values = rate.values
+    active = target_grid.values > 0.0
+    if not np.all(np.isfinite(values[active])):
+        raise ValueError(f"{variable_name} contains non-finite values on ice-covered cells")
+    if np.any(values[active] < 0.0):
+        raise ValueError(
+            f"{variable_name} contains negative values; freezing is not yet supported"
+        )
+    values = np.where(active, values, 0.0)
+    return xr.DataArray(
+        values,
+        dims=("y", "x"),
+        coords=spatial_coordinates(target_grid),
+        name=variable_name,
+        attrs={
+            **rate.attrs,
+            "meltwater_source_file": source_path.name,
+            "meltwater_source_variable": variable_name,
+        },
+    )
 
 
 def _source_metadata(dataset, source_path, x_origin, y_origin):
