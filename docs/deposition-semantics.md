@@ -6,10 +6,10 @@ bed. Negative `net_change` represents aggradation.
 
 The model distinguishes between:
 
-- signed channel-scale erosion/deposition contributions computed along routed
-  flow paths;
-- the raster-cell bed change applied after all contributions affecting that
-  grid cell have been combined for the timestep.
+- gross channel-scale erosion and deposition rates computed at routed cells;
+- signed channel-scale net rates after the sediment-flux ceiling;
+- the raster-cell bed-change rate applied after all channel-footprint
+  contributions affecting that cell have been combined for the timestep.
 
 This distinction matters most when the modeled channel is wider than one grid
 cell. In that case, the channel footprint is rasterized onto the regular grid,
@@ -69,7 +69,7 @@ For `cap_initial_bed` and `allow_aggradation`, all signed contributions to a
 raster cell are added before the bed is updated:
 
 ```text
-final cell change = sum(all signed contributions during the timestep)
+final cell bed-change rate = sum(all signed rate contributions during the timestep)
 ```
 
 This means erosion and deposition contributions can cancel. If the sum is
@@ -79,7 +79,7 @@ deposition, subject to the selected cap behavior.
 For `zero_deposition`, the model instead applies:
 
 ```text
-final cell change = max(positive contributions)
+final cell bed-change rate = max(positive rate contributions)
 ```
 
 Negative contributions are ignored in this mode by design.
@@ -113,6 +113,9 @@ the model predicts aggradation above the initial bed.
 
 ## Interpreting Outputs
 
+The main README's [output-variable table](../README.md#output-variables) is the
+authoritative definition of variable units and spatial and temporal meaning.
+
 `net_change` is the grid-applied signed rate after width mapping and
 deposition-mode rules have been applied. It is not simply the raw local
 difference `erosion_rate - deposition_rate`.
@@ -122,3 +125,10 @@ deposition_rate` but still show no negative `net_change` if
 `deposition_mode: "cap_initial_bed"` is used and the bed has not yet eroded
 below its initial elevation.
 
+For `output_mode: final`, `erosion_rate`, `deposition_rate`, `net_change`,
+`subglacial_discharge`, `slope`, and `width` describe the final modeled
+timestep. `erosion_depth` is cumulative and is calculated as initial bed
+elevation minus current bed elevation. Consequently, despite its name,
+`erosion_depth` can be negative where `allow_aggradation` raises the bed above
+its initial elevation. The same instantaneous-versus-cumulative distinction
+applies to every saved snapshot under `output_mode: all` or `interval`.

@@ -2,6 +2,28 @@
 
 TVEroder is an iterative tunnel valley erosion model written in Python.
 
+## Citation
+
+If you use TVEroder in work intended for publication, please cite the following
+manuscript, which describes the model theory and conceptual examples:
+
+> Jungdal-Olesen, G., Cohen, D., and Piotrowski, J.: *TVEroder: a new tunnel
+> valley erosion model -- Theory and concepts*. Manuscript in preparation for
+> submission to *Geoscientific Model Development* (GMD).
+
+A provisional BibTeX entry is:
+
+```bibtex
+@unpublished{jungdal_olesen_tveroder,
+  author = {Jungdal-Olesen, Gustav and Cohen, Denis and Piotrowski, Jan},
+  title  = {{TVEroder}: a new tunnel valley erosion model -- Theory and concepts},
+  note   = {Manuscript in preparation for submission to Geoscientific Model Development},
+}
+```
+
+This citation should be updated with the final year, journal details, and DOI
+when the manuscript becomes publicly available.
+
 ## Setup
 
 Create and activate a virtual environment:
@@ -75,7 +97,7 @@ For a single run, the shell script can override the config:
 ```
 
 Models with named scenario files can select one without replacing
-`config.yaml`:
+`config.yaml`, for example:
 
 ```bash
 PYTHON_BIN=.venv/bin/python ./runmodel.sh --model kangerlussuaq \
@@ -149,6 +171,33 @@ The model writes output to:
 models/template/output/outputfile.nc
 ```
 
+## Output Variables
+
+The following definitions are the authoritative output contract for every
+model. Rates and state variables other than `erosion_depth` describe the saved
+model timestep; `erosion_depth` accumulates bed elevation change from the
+initial condition.
+
+| Variable | Units | Definition |
+| --- | --- | --- |
+| `erosion_rate` | m s-1 | Gross channel-scale erosion rate at routed cells, before deposition, the sediment-flux ceiling, and channel-footprint mapping. |
+| `deposition_rate` | m s-1 | Gross channel-scale deposition rate at routed cells, before channel-footprint mapping and deposition-mode rules. |
+| `net_change` | m s-1 | Signed raster-cell bed-change rate actually applied after the sediment-flux ceiling, channel-footprint mapping, overlapping-cell contributions, and deposition-mode rules. Positive values lower the bed; negative values aggrade it. |
+| `erosion_depth` | m | Cumulative `initial bed elevation - current bed elevation`. Positive values indicate cumulative lowering. Values can be negative with `allow_aggradation`. |
+| `subglacial_discharge` | m3 s-1 | Routed subglacial water discharge for the saved timestep. |
+| `slope` | dimensionless | Magnitude of hydraulic-head slope along the effective downstream routing direction. |
+| `width` | m | Full modeled channel width after applying `Wmax`. |
+
+With `output_mode: final`, the output has no time dimension: all instantaneous
+fields are from the final modeled timestep and `erosion_depth` is cumulative
+through that timestep. With `all` or `interval`, each saved snapshot follows
+the same definitions. The `model_step` coordinate stores the zero-based model
+iteration, and the current `time` coordinate is `model_step * dt` seconds.
+
+In particular, `net_change` is not generally equal to `erosion_rate -
+deposition_rate`. See `docs/deposition-semantics.md` for the footprint and
+deposition rules that produce the applied raster-cell rate.
+
 Numerical time control is configured with:
 
 ```yaml
@@ -176,7 +225,8 @@ the bed:
   elevation for diagnostic tests.
 
 The sediment-flux ceiling uses `eta`, the fraction of channel bed actively
-eroding over the concentration length scale:
+eroding over the concentration length scale. Thus, the maximum net erosion
+rate is:
 
 ```text
 e_net_max = c_bar * Q / (eta * W * L_conc * (1 - poro))
@@ -247,9 +297,10 @@ traced through the primary receiver for `orientation_downstream_cells` cells.
 perpendicular to the local negative hydraulic-head gradient, falling back to the
 downstream receiver path where needed.
 
-## Paper Example Models
+## Manuscript Example Models And Figures
 
-The `models/` directory includes publication-oriented conceptual examples:
+The `models/` directory includes conceptual examples developed for the
+in-preparation GMD manuscript cited above:
 
 - `concept_single_moulin_flat`: focused single-moulin forcing over a flat bed.
 - `concept_distributed_melt_flat`: distributed surface melt forcing over a flat bed.
@@ -321,7 +372,10 @@ writes publication figures. Useful options include:
 ./run_conceptual_examples.sh --inspect
 ```
 
-Publication-ready single-panel maps can be generated after a model run with:
+`makePublicationFigures.py` generates the maps used to prepare figures for
+*TVEroder: a new tunnel valley erosion model -- Theory and concepts*. It can
+also be used to produce consistently styled figures for additional TVEroder
+runs. Generate single-panel maps after a model run with:
 
 ```bash
 .venv/bin/python makePublicationFigures.py --model <model_name>

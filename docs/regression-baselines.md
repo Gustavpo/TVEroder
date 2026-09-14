@@ -1,8 +1,9 @@
 # Frozen Regression Baselines
 
-The paper examples are protected by frozen numerical baselines. These tests are
-intended to catch unintended changes in model physics, routing behavior, output
-fields, or publication-example configuration.
+The synthetic conceptual and physics manuscript examples are protected by
+frozen numerical baselines. These tests are intended to catch unintended
+changes in model physics, routing behavior, output fields, or the canonical
+`config.yaml` files for the models listed below.
 
 ## Baseline Contents
 
@@ -50,6 +51,11 @@ The long flow-capture example is included as an explicit slow regression:
 ```text
 concept_flow_capture_time_evolution
 ```
+
+The regional `kangerlussuaq` model is covered by geometry, forcing, workflow,
+and configuration-contract tests, but its annual output is not a frozen
+numerical baseline. Its named alternative YAML files are likewise not covered
+by the baseline config hashes described below.
 
 ## Regression Variables
 
@@ -118,8 +124,10 @@ The slow test reruns the long flow-capture model and can take many minutes.
 Refresh baselines only after an intentional physics, routing, configuration, or
 output-definition change.
 
-First rerun the model outputs that should define the new reference behavior.
-Then regenerate baselines with:
+`freezeModelBaselines.py` does not run any models. It reads whatever generated
+files are currently present under `models/<model>/output/`. First rerun every
+model whose output should define the new reference behavior and verify that the
+run completed successfully. Then regenerate baselines with:
 
 ```bash
 .venv/bin/python freezeModelBaselines.py --group all
@@ -165,7 +173,8 @@ The resulting `output/outputfile.nc` is compared against the stored JSON,
 NumPy, and CSV baselines. Temporary regression model directories are removed
 after the test finishes.
 
-The source model config hash is stored in the JSON baseline. This allows the
-test to detect accidental config changes even though the temporary copied model
-has diagnostics and inspection disabled.
-
+The canonical source-model `config.yaml` hash is stored in the JSON baseline.
+This allows the test to detect accidental config changes even though the
+temporary copied model has diagnostics and inspection disabled. Other YAML
+files, including the named Kangerlussuaq scenarios, are outside this hash-based
+baseline check.

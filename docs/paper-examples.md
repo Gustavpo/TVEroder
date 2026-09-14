@@ -1,12 +1,17 @@
-# Paper Example Models
+# Manuscript Example Models
 
-The repository includes synthetic publication-oriented model setups and a
-regional file-backed example:
+The repository includes model setups developed for the in-preparation
+manuscript *TVEroder: a new tunnel valley erosion model -- Theory and
+concepts*, by Gustav Jungdal-Olesen, Denis Cohen, and Jan Piotrowski, for
+submission to *Geoscientific Model Development* (GMD). See the main README for
+the [provisional citation](../README.md#citation).
+
+The examples comprise:
 
 - conceptual examples that illustrate how water-input geometry, routing mode,
   and bed roughness affect subglacial discharge and erosion patterns;
 - small physics examples that isolate individual model controls on the template
-  grid.
+  grid;
 - a Kangerlussuaq example whose domain, bed topography, and ice thickness come
   directly from a supplied NetCDF dataset.
 
@@ -21,19 +26,22 @@ Run a single example from the repository root:
 PYTHON_BIN=.venv/bin/python ./runmodel.sh --model <model_name>
 ```
 
-Run all physics examples and generate publication figures:
+Run all physics examples and generate manuscript figure assets:
 
 ```bash
 PYTHON_BIN=.venv/bin/python ./run_physics_examples.sh
 ```
 
-Run all conceptual examples and generate publication figures:
+Run all conceptual examples and generate manuscript figure assets:
 
 ```bash
 PYTHON_BIN=.venv/bin/python ./run_conceptual_examples.sh
 ```
 
-Publication figures can also be regenerated from existing model outputs:
+The `makePublicationFigures.py` name refers to figures prepared for the
+in-preparation manuscript identified above. The same tool can also produce
+consistently styled maps for other TVEroder runs. Figures can be regenerated
+from existing model outputs with:
 
 ```bash
 .venv/bin/python makePublicationFigures.py --group physics
@@ -57,13 +65,24 @@ excluded from flow routing, and neighboring ice-covered cells are treated as
 margin outlets.
 
 The example uses distributed surface melt and runs for one year with hourly
-time steps. Its current reproducibly generated forcing NetCDF contains
-`surface_melt_rate = 1.0e-8 m/s` over the ice and spatially varying basal melt
-remapped from the updated GEUS Greenland product. The earlier constant-forcing
-file with zero basal melt remains as a control. See the model-local README for
-source provenance, interpolation, mask handling, and regeneration details.
-The surface melt rate and physical parameters should be reviewed before
-results are incorporated into the manuscript.
+time steps. Three scenario files isolate configured forcing, NetCDF forcing
+with zero basal melt, and NetCDF forcing with spatially varying GEUS basal
+melt:
+
+```text
+config-configured-melt.yaml
+config-netcdf-zero-basal.yaml
+config.yaml
+```
+
+Select one without replacing `config.yaml` by passing, for example,
+`--config-file config-netcdf-zero-basal.yaml` to `runmodel.sh`. The default
+`config.yaml` reads `surface_melt_rate = 1.0e-8 m/s` and the remapped GEUS basal
+field from `data/Kangerlussuaq_66.88N_51.00W_geus_basal_melt.nc`. See the
+model-local README for complete run commands, source provenance, interpolation,
+mask handling, checksum verification, and forcing-file recovery. The surface
+melt rate and physical parameters should be reviewed before results are
+incorporated into the manuscript.
 
 Single-panel figures are written to:
 
@@ -76,6 +95,13 @@ For models that save time-dependent output, time-panel figures are written to:
 ```text
 models/<model_name>/output/publication_time/
 ```
+
+These ignored directories describe the most recently completed run in the
+corresponding `output/` directory and are overwritten when that output location
+is reused. For named scenarios, confirm the `model_config_file` and meltwater
+attributes (`surface_input_type`, `basal_input_type`, and
+`meltwater_source_file`) in `outputfile.nc` before interpreting or distributing
+figures.
 
 ## Conceptual Models
 
@@ -363,21 +389,21 @@ against width-limited and sediment-flux-limited cases.
 
 ## Interpreting Example Output
 
-Publication figures include maps of input geometry, water input, hydraulic
-head, discharge, slope, width, erosion rate, deposition rate, grid-applied net
-change, and cumulative erosion depth.
+The standard manuscript figure set includes maps of input geometry, surface
+water input, hydraulic head, discharge, slope, width, erosion rate, deposition
+rate, grid-applied net change, and cumulative erosion depth. It does not
+currently plot basal melt or GEUS source-support fields.
 
 The `net_change` field is the bed-change rate after finite-width mapping and
 `deposition_mode` rules have been applied. It is not always identical to the
-raw difference `erosion_rate - deposition_rate`. For details, see:
+raw difference `erosion_rate - deposition_rate`. Instantaneous fields describe
+the saved timestep, whereas `erosion_depth` is cumulative. See the
+[authoritative output-variable table](../README.md#output-variables) for units
+and definitions, and [Erosion And Deposition Semantics](deposition-semantics.md)
+for the applied bed-change rules.
 
-```text
-docs/deposition-semantics.md
-```
-
-Numerical reference outputs for these examples are frozen under
-`tests/baselines/` and checked by regression tests. For details, see:
-
-```text
-docs/regression-baselines.md
-```
+Numerical reference outputs for the synthetic conceptual and physics examples
+are frozen under `tests/baselines/` and checked by regression tests. The
+Kangerlussuaq annual runs and alternative scenario YAML files are not frozen
+numerical baselines. See [Frozen Regression Baselines](regression-baselines.md)
+for the exact scope.
