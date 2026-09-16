@@ -111,14 +111,20 @@ def getSubglacialMeltwater(nx, ny, Lx, Ly, bmr, moulin_melt, ice_thickness, phi,
     
     return subglacial_water_flux, subglacial_discharge
 
-def getHydraulicHead(ice_thickness, topography, k):
-    
+def getHydraulicPotential(ice_thickness, topography, k):
     rho_ice = 920
     rho_water = 1000
     g = 9.81
 
-    phi = rho_water*g*(topography) + k*rho_ice*g*ice_thickness
+    return rho_water*g*topography + k*rho_ice*g*ice_thickness
+
+
+def getHydraulicHead(ice_thickness, topography, k):
+    phi = getHydraulicPotential(ice_thickness, topography, k)
+    phi = phi.copy()
     phi[ice_thickness==0] = 0.0
+    rho_water = 1000
+    g = 9.81
     hhead = phi/(rho_water*g)
 
     return phi, hhead    
@@ -351,7 +357,7 @@ def combine_grid_changes(narrow_scaled, narrow_mask, neighbor_change, deposition
     return final_change
 
 
-def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, eta, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None, saved_step_indices=None, maintain_fixed_ice_surface=True, deposition_mode="cap_initial_bed", mask_ice_free_cells=False):
+def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro, eta, k, phi, nx, ny, dx, dy, Lx, Ly, subglacial_water_flux, subglacial_discharge, topo, ice_thickness, FlowRouter, channel_orientation, orientation_downstream_cells, diagnosticsFlag, print_all_time_steps, diagnostics_dir=None, saved_step_indices=None, maintain_fixed_ice_surface=True, deposition_mode="cap_initial_bed", mask_ice_free_cells=False):
     
     """
     Itteratively calculates the canal depth using the steady state erosion equation from Walter & Fowler 1994 but doing so using less ram than CanalEroder2 
@@ -369,6 +375,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         L_conc: concentration adjustment length scale
         poro: sediment porosity
         eta: fraction of channel bed actively eroding in the sediment-flux cap
+        k: flotation factor used to calculate hydraulic potential
         phi: hydraulic potential [Pa]
         nx: number of points in x axis
         ny: number of points in y axis
@@ -406,7 +413,6 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
     m = 0.05
     rho_water = 1000
     g = 9.81
-    k = 0.925
     rho_ice = 920
     half_width_limit = Wmax / 2.0
     min_slope = 1e-4
@@ -647,7 +653,7 @@ def TunnelEroder(nsteps, dt, K1, K2, D15, rho_s, f_cc, c_bar, Wmax, L_conc, poro
         if maintain_fixed_ice_surface:
             ice_thickness = np.maximum(ice_thickness + applied_dz, 0.0)
         erosion_depth = initial_topo - topo
-        phi = rho_water*g*topo + k*rho_ice*g*ice_thickness
+        phi = getHydraulicPotential(ice_thickness, topo, k)
 
         if mask_ice_free_cells:
             slope_along_line[~active_mask] = 0.0

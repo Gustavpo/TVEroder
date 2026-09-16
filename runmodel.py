@@ -111,7 +111,6 @@ for name, data_array in input_arrays.items():
 # --- TUNNEL ERODER PHYSICS ---
 K1      = params_erosion["K1"]
 K2      = params_erosion["K2"]
-D15_val = params_erosion["D15"]
 rho_s   = params_erosion["rho_s"]
 f_cc    = params_erosion["f_cc"]
 k       = params_erosion["k"]
@@ -140,6 +139,17 @@ maintain_fixed_ice_surface = numerics.get("maintain_fixed_ice_surface", True)
 deposition_mode = args.deposition_mode or numerics.get("deposition_mode", "cap_initial_bed")
 mask_ice_free_cells = grid.get("mask_ice_free_cells", False)
 
+D15_grid = data["D15"]
+D15_required = (
+    data["icethickness"] > 0.0
+    if mask_ice_free_cells
+    else np.ones_like(D15_grid, dtype=bool)
+)
+if np.any(~np.isfinite(D15_grid[D15_required])) or np.any(
+    D15_grid[D15_required] <= 0.0
+):
+    raise ValueError("input D15 must be finite and greater than zero in active cells")
+
 # --- GET INITIAL HYDRAULIC POTENTIAL ---
 phi, hhead = getHydraulicHead(data['icethickness'], data['topography'], k)
 
@@ -153,7 +163,7 @@ subglacial_water_flux, subglacial_discharge = getSubglacialMeltwater(nx, ny, Lx,
 # --- RUN MODEL ---
 print_all_time_steps = output_mode != "final"
 output = TunnelEroder(nsteps, dt,
-                      K1, K2, D15_val, rho_s, f_cc, c_bar, Wmax, L_conc, poro, eta, phi, 
+                      K1, K2, D15_grid, rho_s, f_cc, c_bar, Wmax, L_conc, poro, eta, k, phi,
                       nx, ny, dx, dy, Lx, Ly, 
                       subglacial_water_flux, subglacial_discharge, data['topography'], data['icethickness'], 
                       flow_router_tunnel, channel_orientation, orientation_downstream_cells,

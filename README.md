@@ -142,6 +142,17 @@ The generated solver coordinates start at zero, while original projected
 coordinates and available two-dimensional longitude and latitude are retained
 as auxiliary coordinates.
 
+`makeInputgrids.py` initializes `input_D15.nc` from the configured
+`TunnelEroder.D15` value (metres). For NetCDF geometry inputs, an optional
+`d15(y, x)` variable in `grid.source_file` takes precedence and is copied to
+`input_D15.nc`; the YAML value remains the fallback when the variable is
+absent. Set `grid.d15_variable` only when the source uses a different variable
+name; a requested but missing variable is an error. The source field must have
+matching coordinates, metre units, and finite, positive values on ice-covered
+cells. Ice-free cells are set to zero in the imported field. The solver always
+reads the resulting NetCDF grid. The Kangerlussuaq spatial-D15 example is a
+synthetic demonstration, not an observed sediment map.
+
 With `mask_ice_free_cells: true`, zero-thickness cells are inactive routing
 nodes and adjacent ice-covered cells act as margin outlets. Existing generated
 examples retain their legacy rectangular routing behavior unless this option
@@ -326,15 +337,7 @@ It also includes small physics demonstration models based on the template grid:
   aggradation.
 - `physics_unconstrained`: effectively unconstrained width and sediment-flux cap.
 
-The regional `kangerlussuaq` example reads its domain and present-day bed and
-ice geometry from a supplied NetCDF file. It uses distributed surface melt and
-runs for one year with hourly time steps. Its current forcing NetCDF supplies a
-constant `1.0e-8 m/s` surface melt field and spatially varying basal melt
-remapped from the updated GEUS Greenland product. A separate zero-basal NetCDF
-is retained as a control. The model-local README documents source provenance,
-mask handling, and regeneration.
-
-Run any example with:
+Run any manuscript example with:
 
 ```bash
 PYTHON_BIN=.venv/bin/python ./runmodel.sh --model <model_name>
@@ -415,6 +418,23 @@ diagnostic figures are written to:
 ```text
 models/template/output/diagnostics/
 ```
+
+## Regional Model Example
+
+`models/kangerlussuaq` is a repository example for running TVEroder on a
+regional, file-backed domain. It is **not** one of the examples presented in
+the manuscript. Its NetCDF inputs supply the model domain, present-day bed
+topography, ice thickness, and distributed meltwater forcing. The default
+configuration uses a constant `1.0e-8 m/s` surface melt field and spatially
+varying basal melt remapped from the updated GEUS Greenland product; a
+zero-basal control is also available. The scenarios run for one year with
+hourly time steps.
+
+The usual grain-size input is the single configured D15 value. A separate
+NetCDF and configuration demonstrate an optional, synthetic spatial D15 field;
+they do not represent measured regional sediment data. See the
+[Kangerlussuaq model README](models/kangerlussuaq/README.md) for scenario
+commands, input provenance, masking, and regeneration instructions.
 
 ## Run Tests
 

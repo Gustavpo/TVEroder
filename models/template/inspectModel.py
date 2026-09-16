@@ -48,8 +48,10 @@ with open(config_path, "r") as f:
 
 topography_da = xr.open_dataarray('input/input_topography.nc').load()
 icethickness_da = xr.open_dataarray('input/input_icethickness.nc').load()
+D15_da = xr.open_dataarray(Path("input") / paths["input_D15"]).load()
 topography = topography_da.values
 icethickness = icethickness_da.values
+D15 = D15_da.values
 
 # --- GRID PARAMETERS ---
 geometry = grid_geometry_from_dataarray(topography_da)
@@ -63,7 +65,6 @@ ny = geometry.ny
 # --- TUNNEL ERODER PHYSICS ---
 K1      = params_erosion["K1"]
 K2      = params_erosion["K2"]
-D15_val = params_erosion["D15"]
 rho_s   = params_erosion["rho_s"]
 f_cc    = params_erosion["f_cc"]
 k       = params_erosion["k"]
@@ -104,7 +105,7 @@ if printflag == True:
     print('Y spacing, dy (m) = ',dy)
     print('------------------------')
     print('Parameters:')
-    print('D15 = ',D15_val)
+    print('D15 range (m) = ',np.nanmin(D15), 'to', np.nanmax(D15))
     print('Flow router = ',flow_router_tunnel)
     print('Basal melt rate range (m/s) = ',np.nanmin(basal_melt), 'to', np.nanmax(basal_melt))
     print('Surface input type = ',params_melt["surface_input_type"])

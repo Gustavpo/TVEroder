@@ -36,6 +36,7 @@ from src.TVEroder import (
     apply_bed_change,
     build_flow_routing_grid,
     combine_grid_changes,
+    getHydraulicPotential,
     getSubglacialMeltwater,
 )
 from src.model_io import (
@@ -631,6 +632,169 @@ def test_uniform_basal_melt_rate_is_written_to_input_grid():
     finally:
         if model_dir.exists():
             shutil.rmtree(model_dir)
+
+
+def test_configured_D15_is_written_to_input_grid():
+    model_name = "_test_configured_D15"
+    configured_D15 = 1.7e-4
+    model_dir = copy_model_fixture(
+        WIDE_CHANNEL_FIXTURE_DIR,
+        model_name,
+        {"TunnelEroder": {"D15": configured_D15}},
+    )
+    try:
+        run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
+        with xr.open_dataarray(model_dir / "input" / "input_D15.nc") as D15:
+            assert np.all(D15.values == configured_D15)
+            assert D15.attrs["units"] == "m"
+
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
+@pytest.mark.parametrize("include_d15", [False, True])
+def test_netcdf_d15_or_configured_fallback(include_d15):
+    model_name = f"_test_netcdf_D15_{include_d15}"
+    model_dir = copy_model_fixture(
+        TEMPLATE_DIR,
+        model_name,
+        {
+            "grid": {
+                "input_mode": "netcdf",
+                "source_file": "data/domain.nc",
+                "mask_ice_free_cells": True,
+            },
+            "TunnelEroder": {"D15": 1.0e-4},
+        },
+    )
+    try:
+        (model_dir / "data").mkdir()
+        ice = np.array([[0.0, 100.0, 100.0], [0.0, 100.0, 100.0]])
+        fields = {
+            "topography": (("y", "x"), np.zeros_like(ice), {"units": "m"}),
+            "ice_thickness": (("y", "x"), ice, {"units": "m"}),
+        }
+        if include_d15:
+            fields["d15"] = (
+                ("y", "x"),
+                np.array([[0.0, 8.0e-5, 3.0e-4], [0.0, 1.2e-4, 2.0e-4]]),
+                {"units": "m"},
+            )
+        xr.Dataset(
+            fields,
+            coords={
+                "x": ("x", [1000.0, 1250.0, 1500.0], {"units": "m"}),
+                "y": ("y", [2000.0, 2250.0], {"units": "m"}),
+            },
+        ).to_netcdf(model_dir / "data" / "domain.nc")
+
+        run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
+        with xr.open_dataarray(model_dir / "input" / "input_D15.nc") as d15:
+            if include_d15:
+                assert np.array_equal(d15.values, fields["d15"][1])
+                assert d15.attrs["d15_source_variable"] == "d15"
+            else:
+                assert np.all(d15.values == 1.0e-4)
+                assert d15.attrs["source"] == "TunnelEroder.D15 configuration default"
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
+@pytest.mark.parametrize("invalid", ["missing_units", "nonpositive", "wrong_dims"])
+def test_invalid_netcdf_d15_is_not_silently_replaced(invalid, tmp_path):
+    from src.model_io import load_netcdf_geometry, load_optional_netcdf_d15
+
+    coords = {
+        "x": ("x", [0.0, 100.0], {"units": "m"}),
+        "y": ("y", [0.0, 100.0], {"units": "m"}),
+    }
+    source = xr.Dataset(
+        {
+            "topography": (("y", "x"), np.zeros((2, 2)), {"units": "m"}),
+            "ice_thickness": (("y", "x"), np.ones((2, 2)), {"units": "m"}),
+            "d15": (("y", "x"), np.full((2, 2), 1.0e-4), {"units": "m"}),
+        },
+        coords=coords,
+    )
+    if invalid == "missing_units":
+        source["d15"].attrs.clear()
+    elif invalid == "nonpositive":
+        source["d15"].values[0, 0] = 0.0
+    else:
+        source["d15"] = source["d15"].transpose("x", "y")
+    source.to_netcdf(tmp_path / "domain.nc")
+    grid = {"input_mode": "netcdf", "source_file": "domain.nc"}
+    bed, ice = load_netcdf_geometry(tmp_path, grid)
+    with pytest.raises(ValueError):
+        load_optional_netcdf_d15(tmp_path, grid, bed, ice)
+
+
+def test_runmodel_uses_D15_input_grid():
+    model_name = "_test_D15_input_grid"
+    model_dir = copy_model_fixture(WIDE_CHANNEL_FIXTURE_DIR, model_name)
+    try:
+        run_command([sys.executable, "makeInputgrids.py", "--model", model_name])
+        run_command([sys.executable, "makeMeltwater.py"], cwd=model_dir)
+
+        D15_path = model_dir / "input" / "input_D15.nc"
+        with xr.open_dataarray(D15_path) as source_D15:
+            D15 = source_D15.load()
+        D15.values[:] = 8.0e-5
+        D15.to_netcdf(D15_path, mode="w")
+        run_command([sys.executable, "runmodel.py", "--model", model_name])
+        with xr.open_dataset(model_dir / "output" / "outputfile.nc") as output:
+            fine_erosion = output["erosion_rate"].values.copy()
+
+        D15.values[:] = 3.0e-4
+        D15.to_netcdf(D15_path, mode="w")
+        run_command([sys.executable, "runmodel.py", "--model", model_name])
+        with xr.open_dataset(model_dir / "output" / "outputfile.nc") as output:
+            coarse_erosion = output["erosion_rate"].values.copy()
+
+        assert np.any(fine_erosion != coarse_erosion)
+
+        D15.values[:, ::2] = 8.0e-5
+        D15.to_netcdf(D15_path, mode="w")
+        run_command([sys.executable, "runmodel.py", "--model", model_name])
+        with xr.open_dataset(model_dir / "output" / "outputfile.nc") as output:
+            spatial_erosion = output["erosion_rate"].values.copy()
+        assert np.any(spatial_erosion != coarse_erosion)
+    finally:
+        if model_dir.exists():
+            shutil.rmtree(model_dir)
+
+
+def test_kangerlussuaq_demonstration_d15_preserves_geus_fields():
+    from src.model_io import load_netcdf_geometry, load_optional_netcdf_d15
+
+    source_path = KANGERLUSSUAQ_DIR / "data" / "Kangerlussuaq_66.88N_51.00W_geus_basal_melt.nc"
+    demo_path = KANGERLUSSUAQ_DIR / "data" / "Kangerlussuaq_66.88N_51.00W_geus_basal_melt_d15_demo.nc"
+    with xr.open_dataset(source_path) as source, xr.open_dataset(demo_path) as demo:
+        for name in source.data_vars:
+            xr.testing.assert_equal(source[name], demo[name])
+        active = demo["ice_thickness"] > 0.0
+        assert demo["d15"].attrs["units"] == "m"
+        assert float(demo["d15"].where(active).min()) == pytest.approx(0.08e-3)
+        assert float(demo["d15"].where(active).max()) == pytest.approx(0.30e-3)
+        assert np.all(demo["d15"].values[~active.values] == 0.0)
+    grid = {"input_mode": "netcdf", "source_file": str(demo_path)}
+    bed, ice = load_netcdf_geometry(KANGERLUSSUAQ_DIR, grid)
+    imported = load_optional_netcdf_d15(KANGERLUSSUAQ_DIR, grid, bed, ice)
+    assert imported.shape == bed.shape
+    assert imported.attrs["d15_source_variable"] == "d15"
+
+
+def test_hydraulic_potential_uses_supplied_flotation_factor():
+    topography = np.array([[10.0, 20.0]])
+    ice_thickness = np.array([[100.0, 200.0]])
+
+    low_k = getHydraulicPotential(ice_thickness, topography, 0.5)
+    high_k = getHydraulicPotential(ice_thickness, topography, 0.9)
+
+    expected_difference = 0.4 * 920.0 * 9.81 * ice_thickness
+    np.testing.assert_allclose(high_k - low_k, expected_difference)
 
 
 def test_melt_rate_units_are_converted_to_metres_per_second():

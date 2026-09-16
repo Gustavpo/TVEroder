@@ -80,6 +80,61 @@ def spatial_coordinates(data_array):
     return coords
 
 
+def load_optional_netcdf_d15(model_dir, grid_config, target_grid, ice_thickness):
+    """Return a spatial D15 field when present in the geometry source."""
+    if grid_config.get("input_mode", "generated") != "netcdf":
+        return None
+    source_path = Path(model_dir) / grid_config["source_file"]
+    variable_name = grid_config.get("d15_variable", "d15")
+    with xr.open_dataset(source_path) as source:
+        if variable_name not in source:
+            if "d15_variable" in grid_config:
+                raise ValueError(f"grid source is missing requested D15 variable: {variable_name}")
+            return None
+        d15 = source[variable_name].load()
+
+    rename = {}
+    for axis in ("x", "y"):
+        source_axis = grid_config.get(f"{axis}_coordinate", axis)
+        if source_axis != axis:
+            rename[source_axis] = axis
+    if rename:
+        d15 = d15.rename(rename)
+    if d15.dims != ("y", "x"):
+        raise ValueError(f"{variable_name} must have dimensions ('y', 'x')")
+    for axis in ("x", "y"):
+        if axis not in d15.coords:
+            raise ValueError(f"{variable_name} is missing {axis} coordinates")
+        if d15.coords[axis].size > 1 and d15.coords[axis].values[1] < d15.coords[axis].values[0]:
+            d15 = d15.sortby(axis)
+        source_axis = target_grid.coords.get(f"source_{axis}", target_grid.coords[axis])
+        if d15.sizes[axis] != source_axis.size or not np.array_equal(
+            d15.coords[axis].values, source_axis.values
+        ):
+            raise ValueError(f"{variable_name} {axis} coordinates do not match the imported geometry")
+    if d15.shape != target_grid.shape:
+        raise ValueError(f"{variable_name} shape does not match the imported geometry")
+    _require_metre_units(d15, variable_name)
+    values = np.asarray(d15.values, dtype=float)
+    active = ice_thickness.values > 0.0
+    if np.any(~np.isfinite(values[active])) or np.any(values[active] <= 0.0):
+        raise ValueError(f"{variable_name} must be finite and greater than zero on ice-covered cells")
+    values = np.where(active, values, 0.0)
+    return xr.DataArray(
+        values,
+        dims=("y", "x"),
+        coords=spatial_coordinates(target_grid),
+        name="D15",
+        attrs={
+            **d15.attrs,
+            "units": "m",
+            "source": f"NetCDF variable {variable_name} in {source_path.name}",
+            "d15_source_file": source_path.name,
+            "d15_source_variable": variable_name,
+        },
+    )
+
+
 def melt_rate_to_metres_per_second(data_array, variable_name):
     units = str(data_array.attrs.get("units", "")).strip().lower()
     normalized = units.replace(" ", "").replace("**", "^").replace("−", "-")

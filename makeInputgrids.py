@@ -6,7 +6,7 @@ import numpy as np
 import xarray as xr
 import yaml
 
-from src.model_io import load_netcdf_geometry
+from src.model_io import load_netcdf_geometry, load_optional_netcdf_d15
 from src.utilityFunctions import getIcethickness, getTopography
 
 
@@ -97,6 +97,7 @@ def main():
     with config_path.open("r") as stream:
         config = yaml.safe_load(stream)
     grid = config["grid"]
+    params_erosion = config["TunnelEroder"]
     paths = config.get("paths", {})
 
     input_dir = model_dir / "input"
@@ -113,13 +114,25 @@ def main():
         raise ValueError("grid.input_mode must be 'generated' or 'netcdf'")
 
     zeros = xr.zeros_like(topography)
+    D15 = load_optional_netcdf_d15(model_dir, grid, topography, ice_thickness)
+    if D15 is None:
+        D15 = xr.full_like(
+            topography,
+            float(params_erosion["D15"]),
+            dtype=float,
+        ).rename("D15")
+        D15.attrs = {
+            "units": "m",
+            "long_name": "15th-percentile bed-material grain-size diameter",
+            "source": "TunnelEroder.D15 configuration default",
+        }
     inputs = {
         "input_topography": topography,
         "input_icethickness": ice_thickness,
         "input_discharge": zeros.rename("discharge"),
         "input_bmeltrate": zeros.rename("bmeltrate"),
         "Input_smeltrate": zeros.rename("smeltrate"),
-        "input_D15": zeros.rename("D15"),
+        "input_D15": D15,
     }
     default_filenames = {
         "input_topography": "input_topography.nc",

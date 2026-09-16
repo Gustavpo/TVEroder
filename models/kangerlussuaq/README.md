@@ -11,6 +11,35 @@ longitude and latitude. `makeInputgrids.py` normalizes the solver coordinates
 to a local origin while retaining the source coordinates and geolocation as
 auxiliary coordinates.
 
+## Optional spatial grain size
+
+The standard scenarios use the configured `TunnelEroder.D15 = 0.1e-3 m` at
+every cell. `makeInputgrids.py` creates `input_D15.nc` from that scalar when
+the geometry source has no `d15` variable. If `d15(y, x)` is present in the
+geometry NetCDF, it is used instead; it must have matching coordinates, metre
+units, and positive finite values on ice-covered cells. Invalid data cause an
+error rather than a return to the scalar.
+
+`config-spatial-d15-demo.yaml` selects a separate NetCDF containing the same
+geometry and GEUS-forced melt rates as `config.yaml`, plus a **synthetic**
+west-to-east `d15` gradient from 0.08 to 0.30 mm on ice-covered cells. This is
+an input-path demonstration, **not** a measured Kangerlussuaq grain-size map or
+a calibrated regional scenario. Recreate the file without touching the
+original GEUS input using:
+
+```bash
+.venv/bin/python models/kangerlussuaq/prepareDemonstrationD15.py
+```
+
+Run the demonstration with:
+
+```bash
+PYTHON_BIN=.venv/bin/python ./runmodel.sh --model kangerlussuaq \
+  --config-file config-spatial-d15-demo.yaml
+```
+
+As with the other scenarios, this replaces the ignored `output/` directory.
+
 Ice-free cells are excluded from the routing domain. Ice-covered cells next to
 the ice-free mask are treated as fixed-value margin outlets.
 
