@@ -3,13 +3,16 @@
 This model reads its domain geometry from
 `data/Kangerlussuaq_66.88N_51.00W.nc`. Unlike the synthetic examples, grid
 shape, spacing, extent, bed topography, and ice thickness are derived from the
-NetCDF file rather than generated from YAML grid dimensions.
+NetCDF file rather than generated from YAML grid dimensions. Optional surface
+melt, basal melt, and D15 fields can also be read from NetCDF.
 
 The source contains present-day sub-ice bedrock topography and ice thickness
 on a regular 463 m grid, with projected coordinates and two-dimensional
-longitude and latitude. `makeInputgrids.py` normalizes the solver coordinates
-to a local origin while retaining the source coordinates and geolocation as
-auxiliary coordinates.
+longitude and latitude. Its metadata identifies GEBCO_2026 under-ice
+topography as the bed source and defines ice thickness as the difference
+between GEBCO_2026 ice-surface and under-ice elevations. `makeInputgrids.py`
+normalizes the solver coordinates to a local origin while retaining the source
+coordinates and geolocation as auxiliary coordinates.
 
 ## Optional spatial grain size
 
@@ -31,31 +34,26 @@ original GEUS input using:
 .venv/bin/python models/kangerlussuaq/prepareDemonstrationD15.py
 ```
 
-Run the demonstration with:
-
-```bash
-PYTHON_BIN=.venv/bin/python ./runmodel.sh --model kangerlussuaq \
-  --config-file config-spatial-d15-demo.yaml
-```
-
-As with the other scenarios, this replaces the ignored `output/` directory.
+Select the demonstration with `config-spatial-d15-demo.yaml` as shown below.
 
 Ice-free cells are excluded from the routing domain. Ice-covered cells next to
 the ice-free mask are treated as fixed-value margin outlets.
 
-## Three forcing scenarios
+## Four regional scenarios
 
-All three scenarios run for one year with hourly time steps and use identical
-geometry, physical parameters, and numerics. They differ only in how meltwater
-forcing is specified:
+All four scenarios run for one year with hourly time steps and use the same
+domain, numerics, and physical parameters apart from D15. The first three
+compare meltwater inputs with a uniform D15; the fourth retains the default
+GEUS meltwater forcing but uses the synthetic spatial D15 field:
 
-| Configuration | Surface input | Basal input |
-| --- | --- | --- |
-| `config-configured-melt.yaml` | Configured distributed `1.0e-8 m/s` | Configured uniform zero |
-| `config-netcdf-zero-basal.yaml` | NetCDF distributed `1.0e-8 m/s` | NetCDF zero field |
-| `config.yaml` | NetCDF distributed `1.0e-8 m/s` | NetCDF spatial GEUS field |
+| Configuration | Surface input | Basal input | D15 input |
+| --- | --- | --- | --- |
+| `config-configured-melt.yaml` | Configured distributed `1.0e-8 m/s` | Configured uniform zero | Configured uniform `0.1e-3 m` |
+| `config-netcdf-zero-basal.yaml` | NetCDF distributed `1.0e-8 m/s` | NetCDF zero field | Configured uniform `0.1e-3 m` |
+| `config.yaml` | NetCDF distributed `1.0e-8 m/s` | NetCDF spatial GEUS field | Configured uniform `0.1e-3 m` |
+| `config-spatial-d15-demo.yaml` | NetCDF distributed `1.0e-8 m/s` | NetCDF spatial GEUS field | Synthetic spatial `d15(y, x)` |
 
-`config.yaml` is the default and scientifically most complete scenario. The
+`config.yaml` is the default and most data-rich forcing scenario. The
 configured and NetCDF zero-basal scenarios produce bit-for-bit identical model
 results and test the two input paths independently.
 
@@ -70,6 +68,9 @@ PYTHON_BIN=.venv/bin/python ./runmodel.sh --model kangerlussuaq \
 
 PYTHON_BIN=.venv/bin/python ./runmodel.sh --model kangerlussuaq \
   --config-file config.yaml
+
+PYTHON_BIN=.venv/bin/python ./runmodel.sh --model kangerlussuaq \
+  --config-file config-spatial-d15-demo.yaml
 ```
 
 Each command writes to the ignored `models/kangerlussuaq/output/` directory and
@@ -97,8 +98,8 @@ geometry-only source with:
 ```
 
 NetCDF and configuration-based forcing can be selected independently for
-surface and basal inputs. The current surface melt rate and physical parameters
-should still be reviewed before using results in the manuscript.
+surface and basal inputs. The Kangerlussuaq scenarios illustrate TVEroder's
+NetCDF input options; they are not intended to make regional predictions.
 
 ## Preparing Greenland basal melt
 
@@ -170,7 +171,33 @@ Run the zero-basal and remapped-basal cases into distinct output folders for
 comparison. Quality control should include maps of the two components, total
 basal melt, source support, and differences in discharge and erosion.
 
-The NetCDF metadata attributes the geometry to GEBCO 2026 and includes source
-citations. Verify citation wording, DOI information, and redistribution terms
-against the source dataset documentation before publishing or distributing a
-code archive.
+## Source attribution and use
+
+The geometry file's metadata identifies **GEBCO_2026**. GEBCO's
+[2026 grid documentation](https://www.gebco.net/data-products-gridded-bathymetry-data/gebco2026-grid)
+confirms that this release provides both ice-surface elevation and under-ice
+topography for Greenland. Its recommended dataset attribution is to the GEBCO
+Bathymetric Compilation Group 2026 (2026), *The GEBCO_2026 Grid*,
+[doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa](https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa).
+The regional NetCDF is a reprojected subset derived with
+`RegionalDataFetch.ipynb`; its ice thickness is calculated from the difference
+between the two elevation products. `RegionalDataFetch.ipynb` is not included
+in the TVEroder repository distribution; the derived regional NetCDF is.
+
+GEBCO [places its grid and derived information products in the public domain](https://www.gebco.net/data-products/gridded-bathymetry/terms-of-use)
+and permits copying, adaptation, and redistribution. Its terms require source
+acknowledgment, prohibit implying GEBCO/IHO/IOC endorsement, and prohibit
+misrepresenting the source. GEBCO also disclaims suitability for navigation.
+These GEBCO terms apply to the geometry source; they are not a license for the
+separate basal-melt data.
+
+The remapped basal-melt fields derive from Karlsson, N. B. (2021),
+[*Greenland Ice Sheet Basal Melt*](https://doi.org/10.22008/FK2/PLNUEO),
+GEUS Dataverse, version 2.1 (updated source file from 2022). The
+[GEUS dataset page](https://dataverse.geus.dk/dataset.xhtml?persistentId=doi:10.22008/FK2/PLNUEO)
+lists [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for that
+dataset. The regional NetCDF retains regridded geothermal and friction melt
+components, not the untouched GEUS source. Reusers should credit Karlsson and
+GEUS, link to the dataset and license, and indicate the remapping and other
+changes when distributing the derived file. Neither source endorses TVEroder
+or its regional results.
