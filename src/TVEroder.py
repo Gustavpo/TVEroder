@@ -6,9 +6,6 @@ import inspect
 import matplotlib.pyplot as plt
 from datetime import datetime
 
-import warnings
-warnings.filterwarnings('ignore') 
-
 def get_ice_margin_mask(active_mask):
     """Return active cells that border the inactive domain in 8-connectivity."""
     active_mask = np.asarray(active_mask, dtype=bool)

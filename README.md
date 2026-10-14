@@ -26,6 +26,16 @@ when the manuscript becomes publicly available.
 
 ## Setup
 
+TVEroder requires Python 3.10 or later. Version 1.0.0 is validated with
+Python 3.10.12.
+
+### Platform support
+
+TVEroder 1.0.0 is validated on Linux. The documented workflows use Bash and
+are currently oriented toward Linux and other Unix-like environments. Native
+macOS and Windows support is planned as future portability work, but those
+platforms are not tested or supported by this release.
+
 Create and activate a virtual environment:
 
 ```bash
@@ -45,6 +55,17 @@ Install test dependencies:
 ```bash
 python -m pip install -r requirements-dev.txt
 ```
+
+For exact reproduction of the Python package versions used to validate
+TVEroder 1.0.0, install the combined runtime and test environment instead:
+
+```bash
+python -m pip install -r requirements-release.txt
+```
+
+`requirements-release.txt` records the complete Python 3.10.12 validation
+environment. The shorter `requirements.txt` and `requirements-dev.txt` files
+remain the flexible dependency lists for ongoing development.
 
 ## Run The Template Model
 
@@ -503,3 +524,16 @@ Additional documentation:
   contributions are combined and how `deposition_mode` changes bed updates.
 - `docs/regression-baselines.md` explains the frozen baseline workflow used to
   protect the paper-example numerical outputs.
+
+## License
+
+Copyright © 2026 Gustav Jungdal-Olesen and Denis Cohen-Corticchiato.
+
+TVEroder software is distributed under the GNU General Public License,
+version 2 only (`GPL-2.0-only`). See [LICENSE](LICENSE) for the full terms.
+
+The bundled regional NetCDF files contain material derived from third-party
+data sources and retain their source-specific reuse and attribution terms.
+See [THIRD_PARTY_DATA.md](THIRD_PARTY_DATA.md) and the
+[Kangerlussuaq model README](models/kangerlussuaq/README.md#source-attribution-and-use)
+for details.

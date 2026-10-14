@@ -2,8 +2,8 @@
 grid:
   dx: 100.0
   dy: 100.0
-  Lx: 1200  
-  Ly: 2000   
+  Lx: 1200
+  Ly: 2000
   topo_type: 'flat'
   rho_ice: 920.0      # ice density [kg m-3]
   rho_mantle: 3300.0  # mantle density [kg m-3]

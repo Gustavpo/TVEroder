@@ -1,6 +1,6 @@
 import numpy as np
 import yaml
-import xarray as xr 
+import xarray as xr
 
 topography = xr.open_dataarray(f"input/input_topography.nc").values
 icethickness = xr.open_dataarray(f"input/input_icethickness.nc").values
@@ -9,7 +9,7 @@ with open(f"config.yaml", "r") as f:
     config = yaml.safe_load(f)
     grid = config["grid"]
     params_melt = config["meltwater"]
-    
+
 # --- GRID PARAMETERS ---
 dx = grid["dx"]
 dy = grid["dy"]

@@ -1,10 +1,12 @@
 cff-version: 1.2.0
 type: software
 title: TVEroder
+version: 1.0.0
+license: GPL-2.0-only
 message: "Please cite this software and, when discussing its theory, the TVEroder theory-and-concepts manuscript."
 authors:
   - family-names: Jungdal-Olesen
     given-names: Gustav
-  - family-names: Cohen
+  - family-names: Cohen-Corticchiato
     given-names: Denis
 repository-code: https://github.com/Gustavpo/TVEroder
