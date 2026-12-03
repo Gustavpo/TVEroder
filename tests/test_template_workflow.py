@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,7 @@ import fastscapelib as fs
 import matplotlib
 from matplotlib.colors import BoundaryNorm, LogNorm
 
+import makePublicationFigures
 from makePublicationFigures import (
     FIGURES,
     MAX_LOG_DECADES,
@@ -144,6 +146,18 @@ def zero_discharge_output_path():
 @pytest.fixture
 def width_limited_output_path():
     yield from run_model_workflow(WIDTH_LIMITED_FIXTURE_DIR, "_test_width_limited")
+
+
+@pytest.fixture(scope="module")
+def deposition_output_paths():
+    with ExitStack() as runs:
+        output_paths = {}
+        for mode, source_dir in DEPOSITION_MODEL_DIRS.items():
+            workflow = runs.enter_context(
+                closing(run_model_workflow(source_dir, f"_test_deposition_behavior_{mode}"))
+            )
+            _, output_paths[mode] = next(workflow)
+        yield output_paths
 
 
 def get_nested(config, path):
@@ -1509,17 +1523,15 @@ def test_deposition_behavior_signed_modes_sum_narrow_and_wide_changes(deposition
     assert np.allclose(final_change, [[-9.0e-6, -8.0e-6]])
 
 
-def test_deposition_behavior_physics_models_exercise_all_modes():
+def test_deposition_behavior_physics_models_exercise_all_modes(deposition_output_paths):
     outputs = {}
-    for mode, source_dir in DEPOSITION_MODEL_DIRS.items():
-        model_name = f"_test_deposition_behavior_{mode}"
-        for _, output_path in run_model_workflow(source_dir, model_name):
-            with xr.open_dataset(output_path) as ds:
-                outputs[mode] = {
-                    "raw": ds["erosion_rate"].values - ds["deposition_rate"].values,
-                    "net": ds["net_change"].values,
-                    "depth": ds["erosion_depth"].values,
-                }
+    for mode, output_path in deposition_output_paths.items():
+        with xr.open_dataset(output_path) as ds:
+            outputs[mode] = {
+                "raw": ds["erosion_rate"].values - ds["deposition_rate"].values,
+                "net": ds["net_change"].values,
+                "depth": ds["erosion_depth"].values,
+            }
 
     raw = outputs["zero_deposition"]["raw"]
     assert np.nanmin(raw) < 0.0
@@ -1536,7 +1548,16 @@ def test_deposition_behavior_physics_models_exercise_all_modes():
     assert np.nanmax(outputs["allow_aggradation"]["net"]) > 0.0
 
 
-def test_deposition_behavior_publication_figures_share_signed_range():
+def test_deposition_behavior_publication_figures_share_signed_range(
+    deposition_output_paths, monkeypatch
+):
+    output_paths_by_model = {
+        source_dir.name: deposition_output_paths[mode]
+        for mode, source_dir in DEPOSITION_MODEL_DIRS.items()
+    }
+    monkeypatch.setattr(
+        makePublicationFigures, "get_model_output_path", output_paths_by_model.__getitem__
+    )
     limits = get_deposition_comparison_signed_limits(DEPOSITION_COMPARISON_MODELS)
 
     assert limits["net_change"] > 0.0
